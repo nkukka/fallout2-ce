@@ -3,6 +3,9 @@
 
 namespace fallout {
 
+// Gamepad (S-saveload): input event codes 2100..2109 select slot row 0..9 of the page shown.
+constexpr int kLoadSaveGamepadSlotKey = 2100;
+
 enum class LoadSaveMode : int {
     FromMainMenu, // Special case - loading game from main menu.
     Normal, // Normal (full-screen) save/load screen.
@@ -15,6 +18,7 @@ int lsgSaveGame(LoadSaveMode mode);
 int lsgLoadGame(LoadSaveMode mode);
 void lsgDevSetLoadGameSlot(int slot);
 int lsgGetTotalSlotCount();
+int loadSaveGamepadRow(); // selected row 0..9 of the open Save/Load screen, else -1
 bool _isLoadingGame();
 int mapIdBeingLoaded();
 void lsgInit();

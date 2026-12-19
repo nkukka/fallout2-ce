@@ -348,6 +348,7 @@ target_sources(${EXECUTABLE_NAME} PRIVATE
     "src/gamepad/gamepad_harness.cc"
     "src/gamepad/gamepad_internal.h"
     "src/gamepad/gamepad_queries.cc"
+    "src/gamepad/gamepad_screens.cc"
     "src/gamepad/gamepad_ui.cc"
     "src/gamepad/gamepad_ui.h"
     "src/gamepad/gamepad_walk.cc"

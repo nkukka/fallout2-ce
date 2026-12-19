@@ -409,6 +409,23 @@ static int loadSaveNavigationY()
     return 87 + visibleSlotCount * (3 * fontGetLineHeight() + 4);
 }
 
+// Gamepad (S-saveload): event codes kLoadSaveGamepadSlotKey + 0..9 select that row of the
+// current page (injected by the adapter's "ls_slot_N" keys).
+static bool loadSaveGamepadSelectKey(int keyCode)
+{
+    if (keyCode < kLoadSaveGamepadSlotKey || keyCode >= kLoadSaveGamepadSlotKey + slotsPerPage) {
+        return false;
+    }
+
+    _slot_cursor = std::min(_currentSlotPage * slotsPerPage + (keyCode - kLoadSaveGamepadSlotKey), saveLoadTotalSlots - 1);
+    return true;
+}
+
+int loadSaveGamepadRow()
+{
+    return gLoadSaveWindow == -1 ? -1 : _slot_cursor % slotsPerPage;
+}
+
 static int loadSavePageDeltaForInput(int keyCode, int mouseX, int mouseY)
 {
     if (keyCode == KEY_ARROW_LEFT) {
@@ -663,6 +680,14 @@ int lsgSaveGame(LoadSaveMode mode)
         LoadSaveScrollDirection scrollDirection = LoadSaveScrollDirection::None;
 
         convertMouseWheelToArrowKey(&keyCode);
+
+        // Gamepad (S-saveload): select a slot of the current page without a click, so a pad
+        // moving focus never trips the double-click-to-Done rule.
+        if (loadSaveGamepadSelectKey(keyCode)) {
+            selectionChanged = true;
+            doubleClickSlot = -1;
+            keyCode = -1;
+        }
 
         if (keyCode == KEY_ESCAPE || keyCode == 501 || _game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
             rc = 0;
@@ -1270,6 +1295,14 @@ int lsgLoadGame(LoadSaveMode mode)
         LoadSaveScrollDirection scrollDirection = LoadSaveScrollDirection::None;
 
         convertMouseWheelToArrowKey(&keyCode);
+
+        // Gamepad (S-saveload): select a slot of the current page without a click, so a pad
+        // moving focus never trips the double-click-to-Done rule.
+        if (loadSaveGamepadSelectKey(keyCode)) {
+            selectionChanged = true;
+            doubleClickSlot = -1;
+            keyCode = -1;
+        }
 
         if (keyCode == KEY_ESCAPE || keyCode == 501 || _game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
             rc = 0;

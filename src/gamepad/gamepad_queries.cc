@@ -328,6 +328,10 @@ int32_t gamepadResolveKey(void*, const char* name)
             return k.key;
         }
     }
+    int32_t screenKey;
+    if (gamepadScreensResolveKey(name, &screenKey)) {
+        return screenKey;
+    }
     return -1;
 }
 
@@ -453,7 +457,8 @@ int gamepadQueryInt(void*, const char* name, int32_t arg, int32_t* out)
             return 1;
         }
     }
-    return 0;
+    // Save/Load and Preferences (S-saveload).
+    return gamepadScreensQueryInt(name, arg, out) ? 1 : 0;
 }
 
 } // namespace fallout

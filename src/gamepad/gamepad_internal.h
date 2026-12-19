@@ -32,6 +32,9 @@ void gamepadInjectKey(void* u, int32_t key, int32_t down);
 int gamepadPerform(void* u, const fgp_command* cmd);
 void gamepadInterceptActions(void* u, int32_t on);
 int gamepadQueryInt(void* u, const char* name, int32_t arg, int32_t* out);
+// ---- gamepad_screens.cc: keys and queries of the Save/Load, Preferences and message-box graphs ----
+bool gamepadScreensResolveKey(const char* name, int32_t* key);
+bool gamepadScreensQueryInt(const char* name, int32_t arg, int32_t* out);
 // Bit of the adapter's own "text_input" condition (set between begin/endTextInput).
 void gamepadSetTextInputActive(bool active);
 

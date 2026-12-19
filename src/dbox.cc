@@ -581,6 +581,7 @@ const char* showInputDialog(const char* currentInput, int x, int y, const char* 
 const char* showDescriptionInputDialog(const char* title, const char* currentInput, int maxLength,
     int windowX, int windowY, const char* doneText, const char* cancelText, WindowFlags flags)
 {
+    GamepadScreenScope _gps("textinput");
     using namespace fallout::dbox;
 
     ScopedFont mainFontGuard(101);

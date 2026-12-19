@@ -1,6 +1,7 @@
 #include "options.h"
 
 #include <algorithm>
+#include <math.h>
 
 #include "art.h"
 #include "color.h"
@@ -20,6 +21,7 @@
 #include "message.h"
 #include "mouse.h"
 #include "palette.h"
+#include "preferences.h"
 #include "scheduler.h"
 #include "scripts.h"
 #include "settings.h"
@@ -1274,6 +1276,110 @@ static int preferencesWindowFree()
     return 0;
 }
 
+// Gamepad (S-saveload): the Preferences screen as adjusters. `index` is the control number
+// (event code - 505): 0..4 knobs, 5..10 switches, 11..18 sliders, 19 the "affect player speed"
+// box. A value is a position that grows to the right: knobs and switches the option index,
+// sliders 0..10 (a tenth of the range per step).
+static constexpr int kGamepadSliderSteps = 10;
+
+static double gamepadSliderValue(int index)
+{
+    switch (index) {
+    case PREF_TEXT_BASE_DELAY:
+        return 7.0 - gPreferencesTextBaseDelay1;
+    case PREF_BRIGHTNESS:
+        return gPreferencesBrightness1;
+    case PREF_MOUSE_SENSITIVIY:
+        return gPreferencesMouseSensitivity1;
+    default:
+        return *gPreferenceDescriptions[index].value.intPtr;
+    }
+}
+
+int preferencesGamepadValue(int index)
+{
+    if (gPreferencesWindow == -1 || index < 0 || index > 19) {
+        return -1;
+    }
+
+    if (index == 19) {
+        return gPreferencesPlayerSpeedup1;
+    }
+
+    PreferenceDescription* meta = &(gPreferenceDescriptions[index]);
+    if (index <= LAST_PRIMARY_PREF) {
+        return _GetPrefrencesValue(static_cast<Preference>(index), *meta);
+    }
+
+    if (index <= LAST_SECONDARY_PREF) {
+        int value = *(meta->value.intPtr);
+        return index == PREF_COMBAT_MESSAGES ? (value ^ 1) : value;
+    }
+
+    double fraction = (gamepadSliderValue(index) - meta->minValue) / (meta->maxValue - meta->minValue);
+    return std::clamp(static_cast<int>(lround(fraction * kGamepadSliderSteps)), 0, kGamepadSliderSteps);
+}
+
+bool preferencesGamepadStep(int index, int delta)
+{
+    int position = preferencesGamepadValue(index);
+    if (position == -1) {
+        return false;
+    }
+
+    PreferenceDescription* meta = &(gPreferenceDescriptions[index]);
+    int top = index == 19 ? 1 : (index <= LAST_SECONDARY_PREF ? meta->valuesCount - 1 : kGamepadSliderSteps);
+    int next = std::clamp(position + delta, 0, top);
+    if (next == position) {
+        return false;
+    }
+
+    if (index == 19) {
+        gPreferencesPlayerSpeedup1 = next;
+        _win_set_button_rest_state(_plyrspdbid, next, 0);
+    } else if (index <= LAST_PRIMARY_PREF) {
+        _SetPrefrencesValue(static_cast<Preference>(index), *meta, next);
+        meta->direction = next == meta->valuesCount - 1 ? 1 : (next == 0 ? 0 : meta->direction);
+    } else if (index <= LAST_SECONDARY_PREF) {
+        *(meta->value.intPtr) = index == PREF_COMBAT_MESSAGES ? (next ^ 1) : next;
+    } else {
+        double value = meta->minValue + (meta->maxValue - meta->minValue) * next / kGamepadSliderSteps;
+        switch (index) {
+        case PREF_TEXT_BASE_DELAY:
+            gPreferencesTextBaseDelay1 = 7.0 - value;
+            break;
+        case PREF_BRIGHTNESS:
+            gPreferencesBrightness1 = value;
+            break;
+        case PREF_MOUSE_SENSITIVIY:
+            gPreferencesMouseSensitivity1 = value;
+            break;
+        default:
+            *(meta->value.intPtr) = static_cast<int>(lround(value));
+            break;
+        }
+    }
+
+    if (index != 19) {
+        _UpdateThing(static_cast<Preference>(index));
+    }
+    windowRefresh(gPreferencesWindow);
+    _changed = true;
+    return true;
+}
+
+// A on a knob, switch or the box: the next position, back to the first after the last.
+static void preferencesGamepadCycle(int index)
+{
+    int position = preferencesGamepadValue(index);
+    if (position == -1 || (index > LAST_SECONDARY_PREF && index != 19)) {
+        return;
+    }
+
+    int count = index == 19 ? 2 : gPreferenceDescriptions[index].valuesCount;
+    preferencesGamepadStep(index, (position + 1) % count - position);
+}
+
 // 0x490798 do_prefscreen
 int doPreferences(bool animated)
 {
@@ -1331,6 +1437,12 @@ int doPreferences(bool animated)
                 rc = 0;
             } else if (eventCode >= 505 && eventCode <= 524) {
                 _DoThing(eventCode);
+            } else if (eventCode >= kPreferencesGamepadStepKey && eventCode < kPreferencesGamepadStepKey + 40) {
+                // Gamepad: control (code - base) / 2, even code = one step down, odd = up.
+                int step = eventCode - kPreferencesGamepadStepKey;
+                preferencesGamepadStep(step / 2, (step & 1) != 0 ? 1 : -1);
+            } else if (eventCode >= kPreferencesGamepadCycleKey && eventCode < kPreferencesGamepadCycleKey + 20) {
+                preferencesGamepadCycle(eventCode - kPreferencesGamepadCycleKey);
             }
             break;
         }
