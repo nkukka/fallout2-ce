@@ -27,6 +27,7 @@
 #include "game_dialog.h"
 #include "game_mouse.h"
 #include "game_sound.h"
+#include "gamepad/gamepad_adapter.h"
 #include "input.h"
 #include "interface.h"
 #include "interpreter_extra.h"
@@ -1726,6 +1727,7 @@ void inventoryOpen()
     _display_inventory(_stack_offset[_curr_stack], -1, INVENTORY_WINDOW_TYPE_NORMAL);
     inventorySetCursor(INVENTORY_WINDOW_CURSOR_HAND);
     ScopedGameMode gm(GameMode::kInventory);
+    GamepadScreenScope _gps("inventory");
 
     for (;;) {
         int keyCode = inputGetInput();
@@ -3250,6 +3252,7 @@ void inventoryOpenUseItemOn(Object* targetObj)
     _display_inventory(_stack_offset[_curr_stack], -1, INVENTORY_WINDOW_TYPE_USE_ITEM_ON);
     inventorySetCursor(INVENTORY_WINDOW_CURSOR_HAND);
     ScopedGameMode gm(GameMode::kUseOn);
+    GamepadScreenScope _gps("itempicker");
     for (;;) {
         if (_game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
             break;
@@ -6503,6 +6506,7 @@ static void _draw_amount(int value, int inventoryWindowType)
 static int inventoryQuantitySelect(int inventoryWindowType, Object* item, int max, int defaultValue)
 {
     ScopedGameMode gm(GameMode::kCounter);
+    GamepadScreenScope _gps("counter");
 
     inventoryQuantityWindowInit(inventoryWindowType, item);
 
