@@ -24,6 +24,7 @@
 #include "game.h"
 #include "game_mouse.h"
 #include "game_sound.h"
+#include "gamepad/gamepad_adapter.h"
 #include "input.h"
 #include "interface.h"
 #include "inventory.h"
@@ -1652,6 +1653,7 @@ int gameDialogReviewWindowFree(int* win)
 int gameDialogShowReview()
 {
     ScopedGameMode gm(GameMode::kDialogReview);
+    GamepadScreenScope _gps("review");
 
     int win;
 

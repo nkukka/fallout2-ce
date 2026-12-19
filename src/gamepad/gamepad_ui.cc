@@ -12,6 +12,7 @@
 
 #include <SDL.h>
 
+#include "../game_dialog.h"
 #include "../interface.h"
 #include "../mainmenu.h"
 #include "../svga.h"
@@ -32,6 +33,14 @@ const char* windowTag(const Window* window)
     }
     if (window->id == gInterfaceBarWindow) {
         return "ifacebar";
+    }
+    // S-dialog: the dialogue control window (Review and Barter buttons; also the barter window).
+    if (window->id == gameDialogGetWindow()) {
+        return "dialog";
+    }
+    // S-dialog: windows made by scripts (Fallout 1in2's "Tell Me About" button is one).
+    if ((window->flags & WINDOW_MANAGED) != 0) {
+        return "script";
     }
     return nullptr;
 }
