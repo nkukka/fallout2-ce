@@ -175,6 +175,12 @@ typedef enum AnimationSadFlags {
 
     // Specifies that the animation should never end.
     ANIM_SAD_FOREVER = 0x80,
+
+    // Gamepad stick-walk: the path is fixed. When the next tile becomes blocked the move ends
+    // there instead of finding a new path (which could lead anywhere, e.g. over the map's scroll
+    // limits, or undo a stop). Set on moves from dudeMoveToTile and on a move shortened by
+    // animationStopAtNextTile.
+    ANIM_SAD_KEEP_PATH = 0x100,
 } AnimationSadFlags;
 
 typedef struct AnimationDescription {
@@ -350,6 +356,10 @@ static void reportOverloaded(Object* critter);
 
 // 0x510718 curr_sad
 static int gAnimationCurrentSad = 0;
+
+// Destination of the dudeMoveToTile move being registered: its path move gets
+// ANIM_SAD_KEEP_PATH when it starts. -1 = none.
+static int gDudeKeepPathTile = -1;
 
 // 0x51071C curr_anim_set
 static int gAnimationSequenceCurrentIndex = -1;
@@ -2478,6 +2488,11 @@ static int animateMoveObjectToTile(Object* obj, int tile, MapElevation elev, int
         return -1;
     }
 
+    if (obj == gDude && tile == gDudeKeepPathTile) {
+        gAnimationSads[index].flags |= ANIM_SAD_KEEP_PATH;
+        gDudeKeepPathTile = -1;
+    }
+
     if (_obj_blocking_at(obj, tile, elev)) {
         AnimationSad* sad = &(gAnimationSads[index]);
         sad->length--;
@@ -2705,7 +2720,14 @@ static void _object_move(int index)
         Object* obstacle = _obj_blocking_at(object, nextTile, object->elevation);
         if (obstacle != nullptr) {
             if (!canUseDoor(object, obstacle)) {
-                sad->length = _make_path(object, object->tile, sad->targetTile, sad->rotations, 1);
+                if ((sad->flags & ANIM_SAD_KEEP_PATH) != 0) {
+                    // No new path: the move ends on this tile, as a re-path finding none would.
+                    objectSetLocation(object, object->tile, object->elevation, &tempRect);
+                    rectUnion(&dirtyRect, &tempRect, &dirtyRect);
+                    sad->length = 0;
+                } else {
+                    sad->length = _make_path(object, object->tile, sad->targetTile, sad->rotations, 1);
+                }
                 if (sad->length != 0) {
                     objectSetLocation(object, object->tile, object->elevation, &tempRect);
                     rectUnion(&dirtyRect, &tempRect, &dirtyRect);
@@ -3222,6 +3244,8 @@ int _dude_move(int actionPoints)
     // 0x51072C
     static int lastDestination = -2;
 
+    gDudeKeepPathTile = -1; // a click move re-paths as always
+
     int availableActionPoints = actionPoints;
     int tile = _check_move(&actionPoints);
     if (tile == -1) {
@@ -3242,6 +3266,8 @@ int _dude_move(int actionPoints)
 // 0x41810C
 int _dude_run(int actionPoints)
 {
+    gDudeKeepPathTile = -1; // a click move re-paths as always
+
     int tile = _check_move(&actionPoints);
     if (tile == -1) {
         return -1;
@@ -3280,7 +3306,12 @@ int dudeMoveToTile(int tile, bool run)
         return -1;
     }
 
-    return dudeRegisterMove(tile, actionPoints, run);
+    gDudeKeepPathTile = tile;
+    const int rc = dudeRegisterMove(tile, actionPoints, run);
+    if (rc != 0) {
+        gDudeKeepPathTile = -1;
+    }
+    return rc;
 }
 
 // Ends `obj`'s path move when it enters the next tile, instead of cutting it off where it
@@ -3298,6 +3329,8 @@ int animationStopAtNextTile(Object* obj)
             if (sad->step + 1 < sad->length) {
                 sad->length = sad->step + 1;
             }
+            // A blocked next tile must not re-path the stopped move onwards.
+            sad->flags |= ANIM_SAD_KEEP_PATH;
             return 1;
         }
     }
