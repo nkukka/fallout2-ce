@@ -354,6 +354,7 @@ target_sources(${EXECUTABLE_NAME} PRIVATE
     "src/gamepad/gamepad_walk.cc"
     "src/gamepad/gamepad_world.cc"
     "src/gamepad/gamepad_camera.cc"
+    "src/gamepad/gamepad_worldmap.cc"
 )
 
 target_sources(${EXECUTABLE_NAME} PUBLIC ${FALLOUT_PLATFORM_SOURCES})

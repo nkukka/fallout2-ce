@@ -157,6 +157,8 @@ void gamepadAdapterInit()
     host.query_object_actions = gamepadQueryObjectActions;
     host.fetch_icon = gamepadFetchIcon;
     host.query_handle = gamepadQueryHandle;
+    host.query_worldmap = gamepadQueryWorldmap;
+    host.enum_map_points = gamepadEnumMapPoints;
 
     fgp_init init;
     fgp_init_defaults(&init);

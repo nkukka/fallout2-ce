@@ -294,6 +294,7 @@ int gamepadDumpHostJson(void*, char** json)
         appendJsonString(&s, last);
         s.append("},\n");
     }
+    gamepadWorldmapHostJson(&s);
     inventoryGamepadHostJson(&s);
     appendf(&s, "  \"map\": %d,\n  \"elevation\": %d,\n", static_cast<int>(mapGetCurrentMap()), static_cast<int>(gElevation));
     if (gDude != nullptr) {

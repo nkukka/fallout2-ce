@@ -385,6 +385,35 @@ int wmGetAreaIdxName(City areaIdx, char* name);
 bool wmAreaIsKnown(City areaIdx);
 VisitedState wmAreaVisitedState(City areaIdx);
 bool wmMapIsKnown(Map mapIdx);
+
+// Gamepad accessor block (fallout-gamepad hook 17, WM1): the world map for the controller layer.
+// Coordinates are world-map coordinates (the party's own: wmGenData.worldPos*).
+struct WorldmapGamepadView {
+    bool active; // the world map is up and its own loop runs (not the town map)
+    bool townMap; // the town map is up in the world-map window
+    bool traveling;
+    int viewX, viewY, viewWidth, viewHeight; // the map view on screen, logical px
+    int originX, originY; // world coordinates at the view's top-left
+    int worldWidth, worldHeight;
+    int partyX, partyY;
+    int currentArea; // CITY_INVALID when the party is not on a location
+};
+struct WorldmapGamepadPlace {
+    int area;
+    int x, y; // where a click on the place's list button sends the party
+    bool visited;
+    bool current; // the party is on it
+    char name[40];
+};
+bool wmGamepadView(WorldmapGamepadView* out);
+// Known places in area order; returns the total count (at most cap written).
+int wmGamepadPlaces(WorldmapGamepadPlace* out, int cap);
+// A map click at (x, y): travel there, or, on the party itself, enter the location it is on.
+bool wmGamepadTravel(int x, int y);
+// Stop travelling where the party is.
+bool wmGamepadStopTravel();
+// Position of the area in the location list (0 = first), or -1.
+int wmGamepadListIndex(int area);
 int wmAreaMarkVisited(City areaIdx);
 bool wmAreaMarkVisitedState(City areaIdx, VisitedState state);
 bool wmAreaSetVisibleState(City areaIdx, CityState state, bool force);

@@ -453,9 +453,16 @@ int gamepadPerform(void*, const fgp_command* cmd)
         }
         enqueueInputEvent(kActions[cmd->arg].key);
         return 1;
-    case FGP_CMD_MOVE_TO_TILE:
     case FGP_CMD_STOP_MOVE:
+        // Run at the WORLDMAP safe point, a stop means "stop travelling" (WM1).
+        if (gamepadWorldmapUp()) {
+            return gamepadWorldmapPerform(cmd);
+        }
         return gamepadWalkPerform(cmd);
+    case FGP_CMD_MOVE_TO_TILE:
+        return gamepadWalkPerform(cmd);
+    case FGP_CMD_WORLDMAP_TRAVEL:
+        return gamepadWorldmapPerform(cmd);
     case FGP_CMD_INTERACT:
     case FGP_CMD_LOOK:
     case FGP_CMD_RADIAL_PICK:
@@ -617,6 +624,10 @@ int gamepadQueryInt(void*, const char* name, int32_t arg, int32_t* out)
                 return 1;
             }
         }
+    }
+    // World map and town map (WM1).
+    if (gamepadWorldmapQueryInt(name, arg, out)) {
+        return 1;
     }
     // Save/Load and Preferences (S-saveload).
     return gamepadScreensQueryInt(name, arg, out) ? 1 : 0;

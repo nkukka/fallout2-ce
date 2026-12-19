@@ -164,3 +164,18 @@ JSON records it (type 6 / 7, arg -1).
 - Harness keys `skilldex_sneak` ... `skilldex_repair` (the Skilldex button codes 501-508) and host
   JSON `game_time` and `messages` {count, last} (`displayMonitorGamepadMessages`, a counter in
   `display_monitor.cc`).
+
+## World map and town map (WM1)
+
+`gamepad_worldmap.cc` over the hook-17 accessor block at the end of `worldmap.cc`
+(`wmGamepadView`, `wmGamepadPlaces`, `wmGamepadTravel`, `wmGamepadStopTravel`,
+`wmGamepadListIndex`): `query_worldmap` (active = the world map's own loop,
+not the town map; view rect, origin, world size, party, travelling), `enum_map_points` (known
+areas; x, y = where the place's list button sends the party; `FGP_MP_CURRENT` = the party is on
+it). `FGP_CMD_WORLDMAP_TRAVEL` is a map click: travel there (clamped to the world), or, within 5 px
+of the party, a pad "enter" that `wmWorldMapFunc` takes like the mouse-up on the party (town map
+when visited, else the first map). `FGP_CMD_STOP_MOVE` while the world map is up stops travelling
+where the party is. Queries `worldmap.list_index` (position of an area in the location list) and
+`townmap.area` (the town whose map is up). The town map is tagged `townmap` (`GamepadScreenScope`
+in `wmTownMapFunc`). The harness reaches the world map with S-skilldex's host action `worldmap`.
+Host JSON `worldmap`: active, town map, travelling, party, area and the command counters.

@@ -3541,9 +3541,15 @@ void wmWorldMap()
 }
 
 // 0x4BFE10 wmWorldMapFunc
+// Gamepad (WM1): an "enter" asked for by wmGamepadTravel on the party's own position, taken by
+// wmWorldMapFunc like a click on the party.
+static bool wmGamepadEnterPending = false;
+static bool wmGamepadTownMapUp = false;
+
 static int wmWorldMapFunc(int a1)
 {
     ScopedGameMode gm(GameMode::kWorldmap);
+    wmGamepadEnterPending = false;
 
     wmResetTrailMarkers();
 
@@ -3723,12 +3729,16 @@ static int wmWorldMapFunc(int a1)
             }
         }
 
-        if ((mouseEvent & MouseButtonEvent::LeftButtonUp) != MouseButtonEvent::None) {
-            if (mousePressed) {
+        // Gamepad (WM1): a pad "enter" is a click on the party.
+        const bool gamepadEnter = wmGamepadEnterPending && !wmGenData.isWalking;
+        wmGamepadEnterPending = false;
+
+        if (gamepadEnter || (mouseEvent & MouseButtonEvent::LeftButtonUp) != MouseButtonEvent::None) {
+            if (mousePressed || gamepadEnter) {
                 mousePressed = false;
                 wmInterfaceRefresh();
 
-                if (abs(wmGenData.worldPosX - worldX) < 5 && abs(wmGenData.worldPosY - worldY) < 5) {
+                if (gamepadEnter || (abs(wmGenData.worldPosX - worldX) < 5 && abs(wmGenData.worldPosY - worldY) < 5)) {
                     if (wmGenData.currentAreaId != CITY_INVALID) {
                         CityInfo* city = &(wmAreaInfoList[wmGenData.currentAreaId]);
                         if (city->visitedState == VisitedState::Visited && city->mapFid != -1) {
@@ -6863,6 +6873,13 @@ static int wmTownMapFunc(Map* mapIdxPtr)
 {
     *mapIdxPtr = MAP_INVALID;
 
+    // Gamepad (WM1): the town map shares the world-map window and has no GameMode flag.
+    GamepadScreenScope gps("townmap");
+    struct TownMapUp {
+        TownMapUp() { wmGamepadTownMapUp = true; }
+        ~TownMapUp() { wmGamepadTownMapUp = false; }
+    } townMapUp;
+
     if (wmTownMapInit() == -1) {
         wmTownMapExit();
         return -1;
@@ -7774,6 +7791,113 @@ void wmForceEncounter(Map map, EncounterFlag flags)
     } else {
         wmForceEncounterFlags &= ~ENCOUNTER_FLAG_LOCK2;
     }
+}
+
+// ---- Gamepad accessor block (fallout-gamepad hook 17, WM1) ----
+
+bool wmGamepadView(WorldmapGamepadView* out)
+{
+    *out = {};
+    out->currentArea = CITY_INVALID;
+    if (wmBkWin == -1 || (GameMode::getCurrentGameMode() & GameMode::kWorldmap) == 0) {
+        return false;
+    }
+    Rect rect;
+    if (windowGetRect(wmBkWin, &rect) != 0) {
+        return false;
+    }
+    out->townMap = wmGamepadTownMapUp;
+    out->active = !wmGamepadTownMapUp;
+    out->traveling = wmGenData.isWalking;
+    out->viewX = rect.left + WM_VIEW_X;
+    out->viewY = rect.top + WM_VIEW_Y;
+    out->viewWidth = worldmapLayout.viewWidth();
+    out->viewHeight = worldmapLayout.viewHeight();
+    out->originX = wmWorldOffsetX;
+    out->originY = wmWorldOffsetY;
+    if (wmNumHorizontalTiles > 0) {
+        out->worldWidth = WM_TILE_WIDTH * wmNumHorizontalTiles;
+        out->worldHeight = WM_TILE_HEIGHT * (wmMaxTileNum / wmNumHorizontalTiles);
+    }
+    out->partyX = wmGenData.worldPosX;
+    out->partyY = wmGenData.worldPosY;
+    out->currentArea = wmGenData.isWalking ? CITY_INVALID : wmGenData.currentAreaId;
+    return true;
+}
+
+int wmGamepadPlaces(WorldmapGamepadPlace* out, int cap)
+{
+    int count = 0;
+    for (City area = CITY_FIRST; area < wmMaxAreaNum; area++) {
+        if (!wmAreaIsKnown(area)) {
+            continue;
+        }
+        if (count < cap) {
+            CityInfo* city = &(wmAreaInfoList[area]);
+            WorldmapGamepadPlace* place = &(out[count]);
+            *place = {};
+            place->area = area;
+            wmAreaGetMarkWorldPos(city, &(place->x), &(place->y));
+            place->visited = city->visitedState == VisitedState::Visited;
+            place->current = !wmGenData.isWalking && wmGenData.currentAreaId == area;
+            char name[40] = {};
+            wmGetAreaIdxName(area, name);
+            snprintf(place->name, sizeof(place->name), "%s", name);
+        }
+        count++;
+    }
+    return count;
+}
+
+bool wmGamepadTravel(int x, int y)
+{
+    WorldmapGamepadView view;
+    if (!wmGamepadView(&view) || !view.active) {
+        return false;
+    }
+    if (abs(wmGenData.worldPosX - x) < 5 && abs(wmGenData.worldPosY - y) < 5) {
+        if (wmGenData.isWalking) {
+            return false;
+        }
+        wmGamepadEnterPending = true;
+        return true;
+    }
+    if (view.worldWidth > 0 && view.worldHeight > 0) {
+        x = std::clamp(x, 0, view.worldWidth - 1);
+        y = std::clamp(y, 0, view.worldHeight - 1);
+    }
+    wmPartyInitWalking(x, y);
+    return true;
+}
+
+bool wmGamepadStopTravel()
+{
+    WorldmapGamepadView view;
+    if (!wmGamepadView(&view) || !view.active) {
+        return false;
+    }
+    if (wmGenData.isWalking) {
+        wmGenData.walkDestinationX = 0;
+        wmGenData.walkDestinationY = 0;
+        wmGenData.walkDistance = 0;
+        wmGenData.isWalking = false;
+        wmMatchWorldPosToArea(wmGenData.worldPosX, wmGenData.worldPosY, &(wmGenData.currentAreaId));
+        wmInterfaceRefresh();
+    }
+    return true;
+}
+
+int wmGamepadListIndex(int area)
+{
+    if (wmLabelList == nullptr) {
+        return -1;
+    }
+    for (int index = 0; index < wmLabelCount; index++) {
+        if (wmLabelList[index] == area) {
+            return index;
+        }
+    }
+    return -1;
 }
 
 } // namespace fallout

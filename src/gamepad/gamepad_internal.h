@@ -92,6 +92,16 @@ int gamepadUseQueryText(const char* name, char* out, int32_t cap);
 bool gamepadUseCancel();
 int gamepadQueryText(void* u, const char* name, int32_t arg, char* out, int32_t cap);
 
+// ---- gamepad_worldmap.cc: world map (WM1, hook 17) ----
+int gamepadQueryWorldmap(void* u, fgp_worldmap_info* out);
+int gamepadEnumMapPoints(void* u, fgp_map_point* out, int cap);
+// The world map's own loop is running (not the town map).
+bool gamepadWorldmapUp();
+// FGP_CMD_WORLDMAP_TRAVEL, and FGP_CMD_STOP_MOVE while the world map is up (stop travelling).
+int gamepadWorldmapPerform(const fgp_command* cmd);
+bool gamepadWorldmapQueryInt(const char* name, int32_t arg, int32_t* out);
+void gamepadWorldmapHostJson(std::string* s);
+
 // ---- gamepad_camera.cc: camera commands (K01) ----
 struct GamepadCameraStats {
     int scrolls = 0;
