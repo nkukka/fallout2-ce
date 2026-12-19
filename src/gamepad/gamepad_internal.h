@@ -71,6 +71,10 @@ void gamepadForgetHighlights();
 void gamepadSetEngineCursor(void* u, int32_t visible, int32_t mode);
 // query_tile's occupant: the topmost candidate object on the tile (not the player), or 0.
 fgp_handle gamepadTileOccupant(int tile);
+// FGP_CMD_INTERACT / FGP_CMD_LOOK on cmd->target (A01): the native click paths.
+int gamepadWorldPerform(const fgp_command* cmd);
+// rasterize_text: the engine's font as RGBA8 with a one-pixel shadow (A01 hint bar).
+int gamepadRasterizeText(void* u, const char* utf8, int32_t font, uint32_t rgba, void** px, int32_t* w, int32_t* h);
 // Host JSON lines for the world (world_active, cursor_suppressed, hex_cursor).
 void gamepadWorldHostJson(std::string* s);
 

@@ -18,7 +18,10 @@
 #include <algorithm>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
+#include "../actions.h"
+#include "../animation.h"
 #include "../combat.h"
 #include "../critter.h"
 #include "../game.h"
@@ -32,6 +35,7 @@
 #include "../proto_instance.h"
 #include "../stat.h"
 #include "../svga.h"
+#include "../text_font.h"
 #include "../tile.h"
 #include "../window_manager.h"
 #include "gamepad_ui.h"
@@ -645,6 +649,50 @@ void gamepadSetObjectHighlight(void*, fgp_handle h, int32_t style)
     refreshObject(obj);
 }
 
+int gamepadRasterizeText(void*, const char* utf8, int32_t font, uint32_t rgba, void** px, int32_t* w, int32_t* h)
+{
+    if (utf8 == nullptr || px == nullptr || w == nullptr || h == nullptr || utf8[0] == '\0') {
+        return 0;
+    }
+    // The engine's own font, drawn as the engine does into an 8-bit buffer, then turned into
+    // RGBA: palette index 1 is the text, 2 its one-pixel black shadow (so it reads on any map).
+    const int previous = fontGetCurrent();
+    fontSetCurrent(font > 0 ? font : 101);
+    const int textW = fontGetStringWidth(utf8);
+    const int textH = fontGetLineHeight();
+    const int width = textW + 1;
+    const int height = textH + 1;
+    int result = 0;
+    if (textW > 0 && textH > 0) {
+        std::vector<unsigned char> index(static_cast<size_t>(width) * height, 0);
+        fontDrawText(index.data() + width + 1, utf8, width - 1, width, static_cast<Color>(2));
+        fontDrawText(index.data(), utf8, width - 1, width, static_cast<Color>(1));
+        unsigned char* out = static_cast<unsigned char*>(malloc(index.size() * 4));
+        if (out != nullptr) {
+            const unsigned char r = rgba >> 24;
+            const unsigned char g = rgba >> 16;
+            const unsigned char b = rgba >> 8;
+            const unsigned char a = rgba;
+            for (size_t i = 0; i < index.size(); i++) {
+                unsigned char* p = out + i * 4;
+                if (index[i] == 1) {
+                    p[0] = r, p[1] = g, p[2] = b, p[3] = a;
+                } else if (index[i] == 2) {
+                    p[0] = 0, p[1] = 0, p[2] = 0, p[3] = a;
+                } else {
+                    p[0] = p[1] = p[2] = p[3] = 0;
+                }
+            }
+            *px = out;
+            *w = width;
+            *h = height;
+            result = 1;
+        }
+    }
+    fontSetCurrent(previous);
+    return result;
+}
+
 void gamepadForgetHighlights()
 {
     // Objects of the old map are gone: their outline records point at freed memory.
@@ -683,9 +731,149 @@ fgp_handle gamepadTileOccupant(int tile)
     return occupant;
 }
 
+// ---- acts (A01): FGP_CMD_INTERACT / FGP_CMD_LOOK ----
+// The native paths a left click takes (game_mouse.cc, _gmouse_handle_event): the engine registers
+// the walk to the thing and the action itself, so AP, scripts and XP stay native.
+
+namespace {
+
+    struct LastAct {
+        int count = 0;
+        int type = 0;
+        int result = 0; // 1 = started, 0 = refused
+        fgp_handle handle = FGP_HANDLE_NONE;
+        std::string name;
+        std::string verb;
+        int kind = 0;
+        int tile = -1;
+    } gLastAct;
+
+    const char* kindName(Kind kind)
+    {
+        switch (kind) {
+        case Kind::Critter:
+            return "critter";
+        case Kind::Item:
+            return "item";
+        case Kind::Container:
+            return "container";
+        case Kind::Door:
+            return "door";
+        case Kind::Scenery:
+            return "scenery";
+        case Kind::ExitGrid:
+            return "exit_grid";
+        default:
+            return "none";
+        }
+    }
+
+    bool doInteract(Object* obj, Kind kind)
+    {
+        switch (kind) {
+        case Kind::Critter:
+            if (critterIsDead(obj)) {
+                return actionLootCritter(gDude, obj) != -1;
+            }
+            if (_obj_action_can_talk_to(obj)) {
+                if (isInCombat()) {
+                    return false; // the engine only examines a talker in combat
+                }
+                return actionTalk(gDude, obj) != -1;
+            }
+            if (critterFlagCheck(ProtoId(obj), CRITTER_NO_STEAL)) {
+                return false;
+            }
+            return actionLootCritter(gDude, obj) != -1;
+        case Kind::Item:
+        case Kind::Container:
+            return actionPickUp(gDude, obj) != -1;
+        case Kind::Door:
+        case Kind::Scenery:
+            return _action_use_an_object(gDude, obj) != -1;
+        case Kind::ExitGrid:
+            return dudeMoveToTile(obj->tile, false) == 0;
+        default:
+            return false;
+        }
+    }
+
+} // namespace
+
+int gamepadWorldPerform(const fgp_command* cmd)
+{
+    Object* obj = resolve(cmd->target);
+    if (obj == nullptr) {
+        return 0;
+    }
+    const Kind kind = classify(obj);
+    if (kind == Kind::None || (kind != Kind::ExitGrid && (obj->flags & OBJECT_HIDDEN) != 0)) {
+        return 0;
+    }
+    bool ok = false;
+    if (cmd->type == FGP_CMD_LOOK) {
+        if (objectExamine(gDude, obj) == -1) {
+            objectLookAt(gDude, obj);
+        }
+        ok = true; // as the engine's own Look: the text goes to the message window
+    } else if (cmd->type == FGP_CMD_INTERACT) {
+        ok = doInteract(obj, kind);
+    } else {
+        return 0;
+    }
+    gLastAct.count++;
+    gLastAct.type = cmd->type;
+    gLastAct.result = ok ? 1 : 0;
+    gLastAct.handle = cmd->target;
+    char name[64];
+    objectName(obj, kind, name, sizeof(name));
+    gLastAct.name = name;
+    gLastAct.verb = defaultVerb(obj, kind);
+    gLastAct.kind = static_cast<int>(kind);
+    gLastAct.tile = obj->tile;
+    return ok ? 1 : 0;
+}
+
 void gamepadWorldHostJson(std::string* s)
 {
-    char buf[160];
+    char buf[256];
+    // The last act and the live state of the thing it acted on; doors report open (walk-through).
+    if (gLastAct.count > 0) {
+        Object* obj = resolve(gLastAct.handle);
+        const Kind kind = obj != nullptr ? classify(obj) : Kind::None;
+        snprintf(buf, sizeof(buf), "  \"last_act\": {\"count\": %d, \"type\": %d, \"result\": %d, \"kind\": \"%s\", \"tile\": %d, \"live\": %s, ",
+            gLastAct.count, gLastAct.type, gLastAct.result, kindName(static_cast<Kind>(gLastAct.kind)), gLastAct.tile, obj != nullptr ? "true" : "false");
+        s->append(buf);
+        s->append("\"name\": \"");
+        for (char c : gLastAct.name) {
+            if (c != '"' && c != '\\') {
+                s->push_back(c);
+            }
+        }
+        s->append("\"");
+        if (kind == Kind::Door) {
+            snprintf(buf, sizeof(buf), ", \"open\": %s, \"locked\": %s", (obj->flags & OBJECT_OPEN_DOOR) == OBJECT_OPEN_DOOR ? "true" : "false",
+                objectIsLocked(obj) ? "true" : "false");
+            s->append(buf);
+        }
+        s->append("},\n");
+    }
+    // Doors on the map, for scripts that look one up by tile.
+    if (worldActive()) {
+        s->append("  \"doors\": [");
+        bool first = true;
+        for (Object* obj = objectFindFirstAtElevation(gElevation); obj != nullptr; obj = objectFindNextAtElevation()) {
+            if (obj->tile < 0 || classify(obj) != Kind::Door) {
+                continue;
+            }
+            snprintf(buf, sizeof(buf), "%s{\"tile\": %d, \"dist\": %d, \"open\": %s, \"locked\": %s}", first ? "" : ", ", obj->tile,
+                tileDistanceBetween(gDude->tile, obj->tile), (obj->flags & OBJECT_OPEN_DOOR) == OBJECT_OPEN_DOOR ? "true" : "false",
+                objectIsLocked(obj) ? "true" : "false");
+            s->append(buf);
+            first = false;
+        }
+        s->append("],\n");
+    }
     const bool active = worldActive();
     snprintf(buf, sizeof(buf), "  \"world_active\": %s,\n  \"cursor_suppressed\": %s,\n", active ? "true" : "false",
         gCursorSuppressed ? "true" : "false");

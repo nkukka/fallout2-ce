@@ -362,6 +362,13 @@ int gamepadPerform(void*, const fgp_command* cmd)
     case FGP_CMD_MOVE_TO_TILE:
     case FGP_CMD_STOP_MOVE:
         return gamepadWalkPerform(cmd);
+    case FGP_CMD_INTERACT:
+    case FGP_CMD_LOOK:
+        if (gInterceptActions) {
+            debugPrint("[fgp] intercepted command %d\n", cmd->type);
+            return 1;
+        }
+        return gamepadWorldPerform(cmd);
     default:
         // World commands arrive with their tasks (B2+).
         debugPrint("[fgp] command type %d not supported yet\n", cmd->type);
