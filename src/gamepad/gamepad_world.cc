@@ -22,6 +22,7 @@
 
 #include "../actions.h"
 #include "../animation.h"
+#include "../color.h"
 #include "../combat.h"
 #include "../critter.h"
 #include "../dbox.h"
@@ -53,6 +54,24 @@ namespace fallout {
 static int gHexPreviewTile = -1;
 static char gHexPreviewText[8];
 static int gHexPreviews = 0;
+
+// X01: the player's last attack (gamepadAdapterNoteAttack, any input route) and the last
+// FGP_CMD_ATTACK the library sent.
+static struct {
+    int count = 0;
+    fgp_handle handle = FGP_HANDLE_NONE;
+    int hitLocation = -1;
+    int tile = -1;
+    int hpBefore = -1;
+    int hpFirst = -1; // hit points before the first attack on this target
+} gLastAttack;
+static struct {
+    int count = 0;
+    int aimed = 0;
+    int confirm = 0; // asked "Attack <name>?"
+    int confirmed = -1; // the answer: 1 yes, 0 no, -1 not asked
+    int result = 0;
+} gLastAttackCmd;
 
 namespace {
 
@@ -286,6 +305,12 @@ namespace {
             }
             if (_obj_action_can_talk_to(obj)) {
                 flags |= FGP_OF_CAN_TALK;
+            }
+            // X01: combat's first selection prefers hostiles in line of sight (the engine's
+            // own "aim blocked" test from the player's hex).
+            if (isInCombat() && obj != gDude && gDude != nullptr && obj->elevation == gDude->elevation
+                && !_combat_is_shot_blocked(gDude, gDude->tile, obj->tile, obj, nullptr)) {
+                flags |= FGP_OF_IN_LOS;
             }
         }
         if (kind == Kind::Container && obj->data.inventory.length > 0) {
@@ -635,13 +660,16 @@ int gamepadQueryTarget(void*, fgp_handle h, fgp_target_info* out)
     out->in_range = 1;
     out->blocked = 0;
     if (isInCombat() && kind == Kind::Critter && !critterIsDead(obj)) {
-        int accuracy;
-        out->in_range = _combat_to_hit(obj, &accuracy) ? 1 : 0;
-        out->hit_chance = accuracy;
+        int accuracy = -1;
+        // X01: _combat_to_hit leaves accuracy unset when the shot is refused (out of range, no
+        // ammo, not enough AP, blocked): the chance is unknown then. "Out of range" is only the
+        // engine's own out-of-range refusal.
+        out->hit_chance = _combat_to_hit(obj, &accuracy) ? accuracy : -1;
         HitMode hitMode;
         bool aiming;
         if (interfaceGetCurrentHitMode(&hitMode, &aiming) == 0) {
             out->ap_cost = itemGetActionPointCost(gDude, hitMode, aiming);
+            out->in_range = _combat_check_bad_shot(gDude, obj, hitMode, aiming) == COMBAT_BAD_SHOT_OUT_OF_RANGE ? 0 : 1;
         }
         out->blocked = _combat_is_shot_blocked(gDude, gDude->tile, obj->tile, obj, nullptr) ? 1 : 0;
     }
@@ -1127,14 +1155,57 @@ int gamepadQueryHandle(void*, const char* name, fgp_handle* out)
         *out = handleFor(gDude);
         return 1;
     }
+    if (strcmp(name, "combat.last_target") == 0 && worldActive() && gLastAttack.handle != FGP_HANDLE_NONE
+        && resolve(gLastAttack.handle) != nullptr) {
+        *out = gLastAttack.handle;
+        return 1;
+    }
     return 0;
 }
 
 // U01, below: FGP_CMD_USE_SKILL_ON / FGP_CMD_USE_ITEM_ON with arg -1.
 bool gamepadUseOn(Object* obj, int type);
 
+// X01: FGP_CMD_ATTACK (arg 1 = aimed: the body-part screen; arg2 1 = ask "Attack <name>?"
+// first, No focused) and FGP_CMD_ATTACK_TILE (no tile attacks: combat.tile_attack_legal is 0).
+static int gamepadAttackPerform(const fgp_command* cmd)
+{
+    if (cmd->type != FGP_CMD_ATTACK) {
+        return 0;
+    }
+    Object* obj = resolve(cmd->target);
+    if (obj == nullptr || !isInCombat()) {
+        return 0;
+    }
+    gLastAttackCmd.count++;
+    gLastAttackCmd.aimed = cmd->arg == 1 ? 1 : 0;
+    gLastAttackCmd.confirm = (cmd->arg2 & 1) != 0 ? 1 : 0;
+    gLastAttackCmd.confirmed = -1;
+    gLastAttackCmd.result = 0;
+    if (gLastAttackCmd.confirm) {
+        char title[96];
+        char name[64];
+        objectName(obj, classify(obj), name, sizeof(name));
+        snprintf(title, sizeof(title), "Attack %s?", name);
+        const char* body[] = { "They are not hostile." };
+        // A native Yes/No box (dbox.cc), run at the safe point like quickload_ask; its focus graph
+        // enters on No.
+        const int answer = showDialogBox(title, body, 1, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::YesNoButtons);
+        gLastAttackCmd.confirmed = answer == 1 ? 1 : 0;
+        if (answer != 1) {
+            return 1;
+        }
+    }
+    const bool ok = combatGamepadAttack(obj, cmd->arg == 1);
+    gLastAttackCmd.result = ok ? 1 : 0;
+    return ok ? 1 : 0;
+}
+
 int gamepadWorldPerform(const fgp_command* cmd)
 {
+    if (cmd->type == FGP_CMD_ATTACK || cmd->type == FGP_CMD_ATTACK_TILE) {
+        return gamepadAttackPerform(cmd);
+    }
     Object* obj = resolve(cmd->target);
     if (obj == nullptr) {
         return 0;
@@ -1335,6 +1406,21 @@ void gamepadWorldHostJson(std::string* s)
         }
         s->append("],\n");
     }
+    // X01: combat and the player's last attack, its target's live hit points.
+    {
+        Object* target = gLastAttack.handle != FGP_HANDLE_NONE ? resolve(gLastAttack.handle) : nullptr;
+        const bool critter = target != nullptr && ProtoId(target).objectType() == OBJ_TYPE_CRITTER;
+        const int hp = critter ? critterGetHitPoints(target) : -1;
+        snprintf(buf, sizeof(buf), "  \"combat\": {\"in_combat\": %s, \"rounds\": %d, \"can_end\": %s, \"attacks\": %d, \"target_live\": %s, \"target_tile\": %d, \"target_hp_before\": %d, \"target_hp\": %d, \"target_hp_lost\": %d, \"target_hp_lost_total\": %d, \"target_dead\": %s, \"hit_location\": %d, ",
+            isInCombat() ? "true" : "false", _combatNumTurns, combatGamepadCanEnd() ? "true" : "false", gLastAttack.count, target != nullptr ? "true" : "false",
+            gLastAttack.tile, gLastAttack.hpBefore, hp, critter && gLastAttack.hpBefore >= 0 ? gLastAttack.hpBefore - hp : 0,
+            critter && gLastAttack.hpFirst >= 0 ? gLastAttack.hpFirst - hp : 0,
+            critter && critterIsDead(target) ? "true" : "false", gLastAttack.hitLocation);
+        s->append(buf);
+        snprintf(buf, sizeof(buf), "\"cmd\": {\"count\": %d, \"aimed\": %d, \"confirm\": %d, \"confirmed\": %d, \"result\": %d}},\n",
+            gLastAttackCmd.count, gLastAttackCmd.aimed, gLastAttackCmd.confirm, gLastAttackCmd.confirmed, gLastAttackCmd.result);
+        s->append(buf);
+    }
     const bool active = worldActive();
     snprintf(buf, sizeof(buf), "  \"world_active\": %s,\n  \"cursor_suppressed\": %s,\n", active ? "true" : "false",
         gCursorSuppressed ? "true" : "false");
@@ -1346,6 +1432,23 @@ void gamepadWorldHostJson(std::string* s)
             gGameMouseHexCursor->tile, (gGameMouseHexCursor->flags & OBJECT_HIDDEN) != 0 ? "true" : "false",
             static_cast<int>(gameMouseGetMode()), gHexPreviewTile, gHexPreviewText, gHexPreviews);
         s->append(buf);
+    }
+}
+
+void gamepadAdapterNoteAttack(Object* defender, int hitLocation)
+{
+    if (defender == nullptr) {
+        return;
+    }
+    gLastAttack.count++;
+    const fgp_handle handle = handleFor(defender);
+    const bool same = handle == gLastAttack.handle;
+    gLastAttack.handle = handle;
+    gLastAttack.hitLocation = hitLocation;
+    gLastAttack.tile = defender->tile;
+    gLastAttack.hpBefore = ProtoId(defender).objectType() == OBJ_TYPE_CRITTER ? critterGetHitPoints(defender) : -1;
+    if (!same) {
+        gLastAttack.hpFirst = gLastAttack.hpBefore;
     }
 }
 

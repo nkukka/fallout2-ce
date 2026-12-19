@@ -447,6 +447,11 @@ int gamepadPerform(void*, const fgp_command* cmd)
         if (strcmp(kActions[cmd->arg].name, "cancel_use") == 0) {
             return gamepadUseCancel() ? 1 : 0;
         }
+        if (strcmp(kActions[cmd->arg].name, "end_combat") == 0 && isInCombat()) {
+            // X01: end combat when the engine lets it, else end the turn (never nothing).
+            combatGamepadEndCombatOrTurn();
+            return 1;
+        }
         if (strcmp(kActions[cmd->arg].name, "combat_button") == 0 && isInCombat()) {
             enqueueInputEvent(KEY_SPACE);
             return 1;
@@ -468,6 +473,8 @@ int gamepadPerform(void*, const fgp_command* cmd)
     case FGP_CMD_RADIAL_PICK:
     case FGP_CMD_USE_SKILL_ON:
     case FGP_CMD_USE_ITEM_ON:
+    case FGP_CMD_ATTACK:
+    case FGP_CMD_ATTACK_TILE:
         if (gInterceptActions) {
             debugPrint("[fgp] intercepted command %d\n", cmd->type);
             return 1;
@@ -505,6 +512,16 @@ int gamepadQueryInt(void*, const char* name, int32_t arg, int32_t* out)
 {
     if (name == nullptr || out == nullptr) {
         return 0;
+    }
+    // X01: hold Y ends combat instead of the turn when nothing would keep combat going.
+    if (strcmp(name, "combat.can_end") == 0) {
+        *out = combatGamepadCanEnd() ? 1 : 0;
+        return 1;
+    }
+    // X01: throwing or firing at an empty hex is not offered by the engine (no "Ground" target).
+    if (strcmp(name, "combat.tile_attack_legal") == 0) {
+        *out = 0;
+        return 1;
     }
     if (strcmp(name, "player.level_up") == 0) {
         // The interface bar's LEVEL indicator (interface.cc): skill points or a perk waiting.

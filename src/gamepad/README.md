@@ -179,3 +179,25 @@ where the party is. Queries `worldmap.list_index` (position of an area in the lo
 `townmap.area` (the town whose map is up). The town map is tagged `townmap` (`GamepadScreenScope`
 in `wmTownMapFunc`). The harness reaches the world map with S-skilldex's host action `worldmap`.
 Host JSON `worldmap`: active, town map, travelling, party, area and the command counters.
+
+## Combat targeting (X01)
+
+`combat.cc` entry points: `combatGamepadAttack(target, forceAim)` (the engine's
+`_combat_attack_this`; `forceAim` opens the body-part screen, or shows "You cannot aim this
+attack." when the mode cannot aim), `combatGamepadCanEnd()` (the active-combatant check of
+`combatAttemptEnd`, no message, no join scripts) and `combatGamepadEndCombatOrTurn()`
+(`combatAttemptEnd`; when the engine refuses, a Space ends the turn instead, so hold Y never does
+nothing). Hook `gamepadAdapterNoteAttack(defender, hitLocation)` in `_combat_attack` for the
+player's attacks.
+
+- `FGP_CMD_ATTACK` (arg 1 aimed; arg2 1: a Yes/No box "Attack <name>?" first, entry No);
+  `FGP_CMD_ATTACK_TILE` is refused (0).
+- `query_int "combat.can_end"`, `"combat.tile_attack_legal"` (always 0);
+  `query_handle "combat.last_target"`.
+- Critters in combat carry `FGP_OF_IN_LOS` when the shot is not blocked
+  (`_combat_is_shot_blocked`). `query_target`: hit chance -1 when `_combat_to_hit` refuses;
+  in range unless `_combat_check_bad_shot` says out of range.
+- Host action `end_combat` in combat → `combatGamepadEndCombatOrTurn`.
+- Host JSON `combat`: in_combat, rounds (`_combatNumTurns`, 0 after a load), can_end, attacks,
+  target_live, target_tile, target_hp_before, target_hp, target_hp_lost, target_hp_lost_total,
+  target_dead, hit_location, cmd {count, aimed, confirm, confirmed, result}.

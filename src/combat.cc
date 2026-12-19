@@ -141,6 +141,7 @@ static void _draw_loc_off(int a1, int a2);
 static void _draw_loc_on_(int a1, int a2);
 static void _draw_loc_(int eventCode, Color color);
 static int calledShotSelectHitLocation(Object* critter, HitLocation* hitLocation, HitMode hitMode);
+static void combatAttackThis(Object* target, bool forceAim);
 
 static void criticalsInit();
 static void criticalsReset();
@@ -3733,6 +3734,10 @@ int _combat_attack(Object* attacker, Object* defender, HitMode hitMode, HitLocat
     attackInit(&_main_ctd, attacker, defender, hitMode, hitLocation);
     debugPrint("computing attack...\n");
 
+    if (attacker == gDude) {
+        gamepadAdapterNoteAttack(defender, static_cast<int>(hitLocation));
+    }
+
     if (attackCompute(&_main_ctd) == -1) {
         return -1;
     }
@@ -5988,6 +5993,67 @@ bool _combat_to_hit(Object* target, int* accuracy)
 // 0x4267CC
 void _combat_attack_this(Object* target)
 {
+    combatAttackThis(target, false);
+}
+
+// Gamepad (X01): the attack of a crosshair click on `target`, as _combat_attack_this. With
+// `forceAim` the attack is an aimed shot (the body-part screen) whatever the current fire mode,
+// when that mode can aim; when it cannot, a message says so and nothing is spent. Returns false
+// when nothing was attempted.
+bool combatGamepadAttack(Object* target, bool forceAim)
+{
+    if (target == nullptr || (gCombatState & COMBAT_STATE_PLAYER_TURN) == 0) {
+        return false;
+    }
+    combatAttackThis(target, forceAim);
+    return true;
+}
+
+// Gamepad (X01): whether Enter would end combat now (combatAttemptEnd's check of the active
+// combatants, without its message). Critters outside combat that would join are checked by
+// combatAttemptEnd itself (that runs their scripts), so it may still refuse.
+bool combatGamepadCanEnd()
+{
+    if (!isInCombat()) {
+        return false;
+    }
+    if (_combat_elev != gDude->elevation) {
+        return true;
+    }
+    int dudeTeam = gDude->data.critter.combat.team;
+    for (int index = 0; index < _list_com; index++) {
+        Object* critter = _combat_list[index];
+        if (critter != gDude) {
+            int critterTeam = critter->data.critter.combat.team;
+            Object* critterWhoHitMe = critter->data.critter.combat.whoHitMe;
+            if (critterTeam != dudeTeam || (critterWhoHitMe != nullptr && critterWhoHitMe->data.critter.combat.team == critterTeam)) {
+                if (!_combatai_want_to_stop(critter)) {
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}
+
+// Gamepad (X01): the host action "end_combat". Enter's attempt (combatAttemptEnd, with its
+// refusal message); when the engine refuses, the turn ends instead (Space), so a hold of Y never
+// does nothing. True when combat is ending.
+bool combatGamepadEndCombatOrTurn()
+{
+    if (!isInCombat() || (gCombatState & COMBAT_STATE_PLAYER_TURN) == 0) {
+        return false;
+    }
+    combatAttemptEnd();
+    if ((gCombatState & COMBAT_STATE_EXIT_REQUESTED) != 0) {
+        return true;
+    }
+    enqueueInputEvent(KEY_SPACE);
+    return false;
+}
+
+static void combatAttackThis(Object* target, bool forceAim)
+{
     if (target == nullptr) {
         return;
     }
@@ -6000,6 +6066,15 @@ void _combat_attack_this(Object* target)
     bool aiming;
     if (interfaceGetCurrentHitMode(&hitMode, &aiming) == -1) {
         return;
+    }
+
+    if (forceAim && !aiming) {
+        if (!critterCanAim(gDude, hitMode)) {
+            // No message in combat.msg says this; the item bar simply skips aimed modes.
+            displayMonitorAddMessage("You cannot aim this attack.");
+            return;
+        }
+        aiming = true;
     }
 
     MessageListItem messageListItem;
