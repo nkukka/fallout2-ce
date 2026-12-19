@@ -25,6 +25,7 @@
 #include "game_sound.h"
 #include "game_speed.h"
 #include "game_vars.h"
+#include "gamepad/gamepad_adapter.h"
 #include "input.h"
 #include "map.h"
 #include "memory.h"
@@ -221,6 +222,7 @@ static Rect gEndgameEndingFrameBounds;
 // 0x43F788 endgame_slideshow
 void endgamePlaySlideshow()
 {
+    GamepadScreenScope _gps("endgame");
     ScopedGameSpeedPause speedPause;
     if (endgameEndingSlideshowWindowInit() == -1) {
         return;
@@ -245,6 +247,7 @@ void endgamePlaySlideshow()
 // 0x43F810 endgame_movie
 void endgamePlayMovie()
 {
+    GamepadScreenScope _gps("endgame");
     backgroundSoundDelete();
     isoDisable();
     paletteFadeTo(gPaletteBlack);

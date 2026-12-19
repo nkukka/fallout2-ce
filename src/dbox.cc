@@ -13,6 +13,7 @@
 #include "draw.h"
 #include "game.h"
 #include "game_sound.h"
+#include "gamepad/gamepad_adapter.h"
 #include "geometry.h"
 #include "input.h"
 #include "kb.h"
@@ -656,6 +657,7 @@ const char* showDescriptionInputDialog(const char* title, const char* currentInp
 // 0x41CF20 dialog_out
 int showDialogBox(const char* title, const char** body, int bodyLength, int x, int y, ColorWithFlags titleColor, const char* secondaryButtonText, ColorWithFlags bodyColor, DialogBoxOptions flags)
 {
+    GamepadScreenScope _gps("dialogbox");
     using namespace fallout::dbox;
 
     MessageList messageList;

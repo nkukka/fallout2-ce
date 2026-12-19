@@ -16,6 +16,7 @@
 #include "draw.h"
 #include "game.h"
 #include "game_sound.h"
+#include "gamepad/gamepad_adapter.h"
 #include "input.h"
 #include "kb.h"
 #include "mainmenu.h"
@@ -167,6 +168,7 @@ static std::vector<PremadeCharacterDescription> gCustomPremadeCharacterDescripti
 // 0x4A71D0 select_character
 int characterSelectorOpen()
 {
+    GamepadScreenScope _gps("charselect");
 #if __APPLE__ && TARGET_OS_IOS
     touch_set_touchscreen_mode(true);
 #endif

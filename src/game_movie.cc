@@ -14,6 +14,7 @@
 #include "game_mouse.h"
 #include "game_sound.h"
 #include "game_speed.h"
+#include "gamepad/gamepad_adapter.h"
 #include "input.h"
 #include "mouse.h"
 #include "movie.h"
@@ -152,6 +153,7 @@ int gameMoviesSave(File* stream)
 // 0x44E690 gmovie_play
 int gameMoviePlay(GameMovie movie, GameMovieFlags flags)
 {
+    GamepadScreenScope _gps("movie");
     ScopedGameSpeedPause speedPause;
     if (!gameMovieExtendedIsValid(movie) || movieFileNames[movie].empty()) {
         debugPrint("\ngmovie_play() - Error: Invalid movie %d\n", movie);

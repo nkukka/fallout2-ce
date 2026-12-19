@@ -14,6 +14,7 @@
 #include "draw.h"
 #include "game_mouse.h"
 #include "game_sound.h"
+#include "gamepad/gamepad_adapter.h"
 #include "geometry.h"
 #include "input.h"
 #include "interface.h"
@@ -380,6 +381,7 @@ static float elevatorAdvanceGauge(float position, float target, float step)
 // 0x43EF5C elevator_select
 int elevatorSelectLevel(int elevator, Map* mapPtr, int* elevationPtr, int* tilePtr)
 {
+    GamepadScreenScope _gps("elevator");
     if (elevator < 0 || elevator >= ELEVATORS_MAX) {
         return -1;
     }

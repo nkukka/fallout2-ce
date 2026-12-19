@@ -32,6 +32,7 @@ void mainMenuFadeOutForMenuReturn(bool animate);
 void mainMenuFadeOutForGameStart(bool animate);
 int _main_menu_is_enabled();
 MainMenuOption mainMenuWindowHandleEvents();
+int mainMenuGetWindow();
 void mainMenuRequestExit();
 
 } // namespace fallout

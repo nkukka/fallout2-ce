@@ -14,6 +14,7 @@
 #include "font_manager.h"
 #include "game.h"
 #include "game_sound.h"
+#include "gamepad/gamepad_adapter.h"
 #include "geometry.h"
 #include "input.h"
 #include "kb.h"
@@ -527,6 +528,11 @@ static void mainMenuDrawButtonLabels(const MainMenuLayout& layout, const MainMen
     }
 }
 
+int mainMenuGetWindow()
+{
+    return gMainMenuWindow;
+}
+
 // 0x481650 main_menu_create
 int mainMenuWindowInit()
 {
@@ -799,6 +805,7 @@ int _main_menu_is_enabled()
 // 0x481AEC main_menu_loop
 MainMenuOption mainMenuWindowHandleEvents()
 {
+    GamepadScreenScope _gps("mainmenu");
     _in_main_menu = true;
 
     bool oldCursorIsHidden = cursorIsHidden();

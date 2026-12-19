@@ -12,6 +12,7 @@
 #include "delay.h"
 #include "draw.h"
 #include "game_mouse.h"
+#include "gamepad/gamepad_adapter.h"
 #include "input.h"
 #include "memory.h"
 #include "message.h"
@@ -48,6 +49,7 @@ static Color gCreditsWindowTitleColor;
 // 0x42C860 credits
 void creditsOpen(const char* filePath, const InterfaceFrmId& backgroundFrmId, bool useReversedStyle)
 {
+    GamepadScreenScope _gps("credits");
     int oldFont = fontGetCurrent();
 
     colorPaletteLoad("color.pal");
