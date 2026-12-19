@@ -311,6 +311,11 @@ int _win_set_button_rest_state(int btn, bool checked, int flags);
 int _win_group_radio_buttons(int buttonCount, int* btns);
 int _win_button_press_and_release(int btn);
 
+// Read-only walk of the window list, top-most first. For each window the visitor is
+// called once with button == nullptr, then once per button. Return false to stop early.
+typedef bool WindowVisitor(Window* window, Button* button, void* user);
+void windowManagerVisit(WindowVisitor* visitor, void* user);
+
 // Allows to use RAII to dispose UI objects.
 template <auto DestroyFn>
 class UniqueHandle {

@@ -1098,6 +1098,21 @@ bool windowIsValidWindowId(int win)
     return win >= 0 && win < MAX_WINDOW_COUNT;
 }
 
+void windowManagerVisit(WindowVisitor* visitor, void* user)
+{
+    for (int index = gWindowsLength - 1; index >= 0; index--) {
+        Window* window = gWindows[index];
+        if (!visitor(window, nullptr, user)) {
+            return;
+        }
+        for (Button* button = window->buttonListHead; button != nullptr; button = button->next) {
+            if (!visitor(window, button, user)) {
+                return;
+            }
+        }
+    }
+}
+
 Window* windowGetWindow(int win)
 {
     if (!windowIsValidWindowId(win)) {
