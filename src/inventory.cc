@@ -6421,8 +6421,39 @@ static InventoryAmmoMoveResult _drop_ammo_into_weapon(Object* owner, Object* wea
 }
 
 // 0x47664C draw_amount
+// Value shown by the quantity / timer window (gamepad query counter.value).
+static int gQuantityShownValue = 0;
+
+int inventoryGamepadCounterValue()
+{
+    return gQuantityShownValue;
+}
+
+// Pid of the item behind an inventory slot button (1000+ list rows, hand and armour slots), or -1.
+int inventoryGamepadItemPid(int keyCode)
+{
+    if (!GameMode::isInGameMode(GameMode::kInventory) && !GameMode::isInGameMode(GameMode::kUseOn)) {
+        return -1;
+    }
+
+    Object* item = nullptr;
+    if (_inven_from_button(keyCode, &item, nullptr, nullptr) == 0 || item == nullptr) {
+        return -1;
+    }
+
+    return item->pid;
+}
+
+// 0 in the top-level inventory, >0 inside an opened bag.
+int inventoryGamepadBagDepth()
+{
+    return _curr_stack;
+}
+
 static void _draw_amount(int value, int inventoryWindowType)
 {
+    gQuantityShownValue = value;
+
     FrmImage numbersFrmImage;
     if (!numbersFrmImage.lock(InterfaceFrameId::BigNum)) {
         return;

@@ -65,6 +65,10 @@ int inventoryOpenStealing(Object* thief, Object* target);
 void barterProcessUI(int win, Object* barterer, Object* playerTable, Object* bartererTable, int barterMod);
 int inventorySetTimer(Object* item);
 int inventoryGetWindow();
+// Gamepad focus queries (counter.value, inv.pid, inv.bag_depth); see src/gamepad/gamepad_queries.cc.
+int inventoryGamepadCounterValue();
+int inventoryGamepadItemPid(int keyCode);
+int inventoryGamepadBagDepth();
 void inventoryDisplayStats();
 void inventoryRedraw(int redrawSide);
 Object* inventoryGetTargetObject();

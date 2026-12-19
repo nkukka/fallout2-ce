@@ -23,6 +23,7 @@
 #include "../game_mouse.h"
 #include "../game_movie.h"
 #include "../input.h"
+#include "../inventory.h"
 #include "../kb.h"
 #include "../map.h"
 #include "../mouse.h"
@@ -401,7 +402,7 @@ void gamepadInterceptActions(void*, int32_t on)
     gInterceptActions = on != 0;
 }
 
-int gamepadQueryInt(void*, const char* name, int32_t, int32_t* out)
+int gamepadQueryInt(void*, const char* name, int32_t arg, int32_t* out)
 {
     if (name == nullptr || out == nullptr) {
         return 0;
@@ -409,6 +410,19 @@ int gamepadQueryInt(void*, const char* name, int32_t, int32_t* out)
     if (strcmp(name, "player.level_up") == 0) {
         // The interface bar's LEVEL indicator (interface.cc): skill points or a perk waiting.
         *out = gDude != nullptr && dudeHasState(DUDE_STATE_LEVEL_UP_AVAILABLE) ? 1 : 0;
+        return 1;
+    }
+    // S-inventory block: inventory, item picker and quantity screens.
+    if (strcmp(name, "counter.value") == 0) {
+        *out = inventoryGamepadCounterValue();
+        return 1;
+    }
+    if (strcmp(name, "inv.pid") == 0) {
+        *out = inventoryGamepadItemPid(arg);
+        return 1;
+    }
+    if (strcmp(name, "inv.in_bag") == 0) {
+        *out = inventoryGamepadBagDepth() > 0 ? 1 : 0;
         return 1;
     }
     if (strcmp(name, "saves.exist") == 0) {
