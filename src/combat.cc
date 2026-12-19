@@ -5765,6 +5765,8 @@ static int calledShotSelectHitLocation(Object* critter, HitLocation* hitLocation
 
     gCalledShotCritter = critter;
 
+    GamepadScreenScope _gps("calledshot");
+
     // The default value is 68, which centers called shot window given it's
     // width (68 - 504 - 68).
     int calledShotWindowX = (screenGetWidth() - CALLED_SHOT_WINDOW_WIDTH) / 2;

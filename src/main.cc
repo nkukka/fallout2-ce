@@ -476,6 +476,7 @@ static void mainRunGameLoopAndCleanup()
 // 0x48118C
 static void showDeath()
 {
+    GamepadScreenScope _gps("death");
     artCacheFlush();
     colorCycleDisable();
     gameMouseSetCursor(MOUSE_CURSOR_NONE);

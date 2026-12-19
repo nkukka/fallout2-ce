@@ -22,7 +22,7 @@ cmake --build build -j$(nproc)
 - `windowManagerVisit()` (window_manager.cc) walks the window list top-down; `gamepad_ui.cc` builds
   the library's `enum_windows`/`enum_elements` callbacks on it (absolute logical rects, `FGP_EL_*`
   flags, hovered button, tags `mainmenu` and `ifacebar`).
-- `GamepadScreenScope` tags: `mainmenu`, `charselect`, `elevator`, `dialogbox`, `credits`, `movie`, `endgame`, `editor` (creation mode), `editorplay`, `editorage`, `editorsex`, `editoropts`, `perk`.
+- `GamepadScreenScope` tags: `mainmenu`, `charselect`, `elevator`, `dialogbox`, `credits`, `movie`, `endgame`, `calledshot`, `death`, `editor` (creation mode), `editorplay`, `editorage`, `editorsex`, `editoropts`, `perk`.
 - Debug aid: `FGP_DEBUG_DUMP_UI=/path/ui.json` writes the enumeration as JSON once the screen tag has
   been stable for 1 s (first dump at the path, later ones as `ui.1.json`, `ui.2.json`, ...).
 
