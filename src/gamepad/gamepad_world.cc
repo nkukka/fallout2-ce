@@ -38,6 +38,7 @@
 #include "../proto.h"
 #include "../proto_instance.h"
 #include "../settings.h"
+#include "../skill.h"
 #include "../skilldex.h"
 #include "../stat.h"
 #include "../svga.h"
@@ -162,6 +163,9 @@ namespace {
         Door,
         Scenery,
         ExitGrid,
+        // U01: scenery that is not usable itself but has a script, so an item may still be used
+        // on it (use_obj_on_p). Only reported for FGP_Q_SCRIPTED and query_object.
+        ScriptedScenery,
     };
 
     bool isExitGrid(Object* obj)
@@ -194,6 +198,16 @@ namespace {
         }
     }
 
+    // classify(), plus scripted scenery (U01 use-on targets).
+    Kind classifyForUse(Object* obj)
+    {
+        const Kind kind = classify(obj);
+        if (kind == Kind::None && ProtoId(obj).objectType() == OBJ_TYPE_SCENERY && obj->sid != -1) {
+            return Kind::ScriptedScenery;
+        }
+        return kind;
+    }
+
     uint32_t fgpKind(Kind kind)
     {
         switch (kind) {
@@ -208,6 +222,7 @@ namespace {
         case Kind::Door:
             return FGP_OBJ_DOOR;
         case Kind::Scenery:
+        case Kind::ScriptedScenery:
             return FGP_OBJ_SCENERY_USABLE;
         case Kind::ExitGrid:
             return FGP_OBJ_EXIT_GRID;
@@ -279,6 +294,9 @@ namespace {
         if ((kind == Kind::Door || kind == Kind::Container) && objectIsLocked(obj)) {
             flags |= FGP_OF_LOCKED;
         }
+        if (kind == Kind::ScriptedScenery) {
+            flags |= FGP_OF_SCRIPTED;
+        }
         if (defaultVerb(obj, kind)[0] != '\0') {
             flags |= FGP_OF_HAS_DEFAULT_ACTION;
         }
@@ -304,6 +322,8 @@ namespace {
             return (filter & FGP_Q_USABLE) != 0;
         case Kind::ExitGrid:
             return (filter & FGP_Q_EXITS) != 0;
+        case Kind::ScriptedScenery:
+            return (filter & FGP_Q_SCRIPTED) != 0;
         default:
             (void)obj;
             return false;
@@ -552,7 +572,7 @@ int gamepadEnumObjects(void*, uint32_t filter, fgp_object* out, int cap)
         if (isInternalObject(obj) || obj->tile < 0) {
             continue;
         }
-        const Kind kind = classify(obj);
+        const Kind kind = (filter & FGP_Q_SCRIPTED) != 0 ? classifyForUse(obj) : classify(obj);
         if (kind == Kind::None) {
             continue;
         }
@@ -591,7 +611,7 @@ int gamepadQueryObject(void*, fgp_handle h, fgp_object* out)
     if (obj == nullptr || out == nullptr) {
         return 0;
     }
-    const Kind kind = classify(obj);
+    const Kind kind = classifyForUse(obj);
     if (kind == Kind::None || (kind != Kind::ExitGrid && (obj->flags & OBJECT_HIDDEN) != 0)) {
         return 0;
     }
@@ -772,9 +792,12 @@ namespace {
         case Kind::Door:
             return "door";
         case Kind::Scenery:
+        case Kind::ScriptedScenery:
             return "scenery";
         case Kind::ExitGrid:
             return "exit_grid";
+        case Kind::Player:
+            return "player";
         default:
             return "none";
         }
@@ -1107,13 +1130,17 @@ int gamepadQueryHandle(void*, const char* name, fgp_handle* out)
     return 0;
 }
 
+// U01, below: FGP_CMD_USE_SKILL_ON / FGP_CMD_USE_ITEM_ON with arg -1.
+bool gamepadUseOn(Object* obj, int type);
+
 int gamepadWorldPerform(const fgp_command* cmd)
 {
     Object* obj = resolve(cmd->target);
     if (obj == nullptr) {
         return 0;
     }
-    const Kind kind = classify(obj);
+    const bool use = cmd->type == FGP_CMD_USE_SKILL_ON || cmd->type == FGP_CMD_USE_ITEM_ON;
+    const Kind kind = use ? classifyForUse(obj) : classify(obj);
     if (kind == Kind::None || (kind != Kind::ExitGrid && (obj->flags & OBJECT_HIDDEN) != 0)) {
         return 0;
     }
@@ -1127,12 +1154,14 @@ int gamepadWorldPerform(const fgp_command* cmd)
         ok = doInteract(obj, kind);
     } else if (cmd->type == FGP_CMD_RADIAL_PICK) {
         ok = doWheelVerb(obj, kind, cmd->arg);
+    } else if (use && cmd->arg == -1) {
+        ok = gamepadUseOn(obj, cmd->type);
     } else {
         return 0;
     }
     gLastAct.count++;
     gLastAct.type = cmd->type;
-    gLastAct.arg = cmd->type == FGP_CMD_RADIAL_PICK ? cmd->arg : 0;
+    gLastAct.arg = cmd->type == FGP_CMD_RADIAL_PICK || use ? cmd->arg : 0;
     gLastAct.result = ok ? 1 : 0;
     gLastAct.handle = cmd->target;
     char name[64];
@@ -1142,6 +1171,128 @@ int gamepadWorldPerform(const fgp_command* cmd)
     gLastAct.kind = static_cast<int>(kind);
     gLastAct.tile = obj->tile;
     return ok ? 1 : 0;
+}
+
+// ---- use-on targeting (U01): the engine waits for a target with its use cursor ----
+// The library chooses the target (stepping, browsing) and sends FGP_CMD_USE_SKILL_ON /
+// FGP_CMD_USE_ITEM_ON with arg -1; gamepadUseOn runs what the engine's own left click in that
+// mode runs (game_mouse.cc, _gmouse_handle_event), without the hit test, so a target whose hot
+// point is not clickable (the clipped map edge) still works. The queries tell the library the
+// mode, and cancel_use drops the mode the way a finished use does.
+
+namespace {
+
+    struct UseMode {
+        GameMouseMode mode;
+        const char* name;
+        Skill skill;
+    };
+
+    const UseMode kUseModes[] = {
+        { GAME_MOUSE_MODE_USE_CROSSHAIR, "item", SKILL_INVALID },
+        { GAME_MOUSE_MODE_USE_FIRST_AID, "first_aid", SKILL_FIRST_AID },
+        { GAME_MOUSE_MODE_USE_DOCTOR, "doctor", SKILL_DOCTOR },
+        { GAME_MOUSE_MODE_USE_LOCKPICK, "lockpick", SKILL_LOCKPICK },
+        { GAME_MOUSE_MODE_USE_STEAL, "steal", SKILL_STEAL },
+        { GAME_MOUSE_MODE_USE_TRAPS, "traps", SKILL_TRAPS },
+        { GAME_MOUSE_MODE_USE_SCIENCE, "science", SKILL_SCIENCE },
+        { GAME_MOUSE_MODE_USE_REPAIR, "repair", SKILL_REPAIR },
+    };
+
+    const UseMode* currentUseMode()
+    {
+        const int mode = gameMouseGetMode();
+        for (const UseMode& m : kUseModes) {
+            if (m.mode == mode) {
+                return &m;
+            }
+        }
+        return nullptr;
+    }
+
+} // namespace
+
+int gamepadUseQueryText(const char* name, char* out, int32_t cap)
+{
+    const bool wantMode = strcmp(name, "use.mode") == 0;
+    if (!wantMode && strcmp(name, "use.label") != 0) {
+        return -1;
+    }
+    const UseMode* m = currentUseMode();
+    if (m == nullptr || !worldActive()) {
+        return 0;
+    }
+    const char* text = nullptr;
+    if (wantMode) {
+        text = m->name;
+    } else if (m->skill != SKILL_INVALID) {
+        text = skillGetName(m->skill);
+    } else {
+        Object* item;
+        if (interfaceGetActiveItem(&item) != -1 && item != nullptr) {
+            text = objectGetName(item);
+        }
+    }
+    if (text == nullptr) {
+        return 0;
+    }
+    snprintf(out, cap, "%s", text);
+    return 1;
+}
+
+bool gamepadUseOn(Object* obj, int type)
+{
+    const UseMode* m = currentUseMode();
+    if (m == nullptr || !worldActive()) {
+        return false;
+    }
+    if (m->skill == SKILL_INVALID) {
+        if (type != FGP_CMD_USE_ITEM_ON) {
+            return false;
+        }
+        // GAME_MOUSE_MODE_USE_CROSSHAIR: the active item on the object, AP as the engine's.
+        Object* item;
+        bool ok = false;
+        if (interfaceGetActiveItem(&item) != -1) {
+            if (isInCombat()) {
+                const HitMode hitMode = interfaceGetCurrentHand() ? HIT_MODE_RIGHT_WEAPON_PRIMARY : HIT_MODE_LEFT_WEAPON_PRIMARY;
+                const int actionPointsRequired = itemGetActionPointCost(gDude, hitMode, false);
+                if (actionPointsRequired <= gDude->data.critter.combat.ap) {
+                    if (_action_use_an_item_on_object(gDude, obj, item) != -1) {
+                        const int actionPoints = gDude->data.critter.combat.ap;
+                        gDude->data.critter.combat.ap = actionPointsRequired > actionPoints ? 0 : actionPoints - actionPointsRequired;
+                        interfaceRenderActionPoints(gDude->data.critter.combat.ap, _combat_free_move);
+                        ok = true;
+                    }
+                }
+            } else {
+                ok = _action_use_an_item_on_object(gDude, obj, item) != -1;
+            }
+        }
+        gameMouseSetCursor(MOUSE_CURSOR_NONE);
+        gameMouseSetMode(GAME_MOUSE_MODE_MOVE);
+        return ok;
+    }
+    if (type != FGP_CMD_USE_SKILL_ON) {
+        return false;
+    }
+    // The skill modes: the engine keeps its cursor when the use is refused (-1).
+    if (actionUseSkill(gDude, obj, m->skill) == -1) {
+        return false;
+    }
+    gameMouseSetCursor(MOUSE_CURSOR_NONE);
+    gameMouseSetMode(GAME_MOUSE_MODE_MOVE);
+    return true;
+}
+
+bool gamepadUseCancel()
+{
+    if (currentUseMode() == nullptr) {
+        return false;
+    }
+    gameMouseSetCursor(MOUSE_CURSOR_NONE);
+    gameMouseSetMode(GAME_MOUSE_MODE_MOVE);
+    return true;
 }
 
 void gamepadWorldHostJson(std::string* s)

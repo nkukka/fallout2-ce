@@ -133,6 +133,7 @@ void gamepadAdapterInit()
     host.perform = gamepadPerform;
     host.log = gamepadLog;
     host.query_int = gamepadQueryInt;
+    host.query_text = gamepadQueryText;
     host.enum_windows = gamepadUiEnumWindows;
     host.enum_elements = gamepadUiEnumElements;
     host.free_buffer = gamepadFreeBuffer;

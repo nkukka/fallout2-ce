@@ -127,6 +127,16 @@ namespace {
         { "perk_select_only", kGamepadPerkSelectOnlyKey },
         { "editor_folder_prev", kGamepadEditorFolderPrevKey },
         { "editor_folder_next", kGamepadEditorFolderNextKey },
+        // Skilldex buttons (skilldex.cc: 500 + 1..8 in skilldex.msg order), so harness scripts
+        // can pick a skill before its screen graph exists (U01 live scripts).
+        { "skilldex_sneak", 501 },
+        { "skilldex_lockpick", 502 },
+        { "skilldex_steal", 503 },
+        { "skilldex_traps", 504 },
+        { "skilldex_first_aid", 505 },
+        { "skilldex_doctor", 506 },
+        { "skilldex_science", 507 },
+        { "skilldex_repair", 508 },
     };
 
     // ---- hotkey host actions (architecture §4 "Hotkey host actions need zero hooks") ----
@@ -160,6 +170,10 @@ namespace {
         // (1); reload runs interfaceGamepadReload at the safe point (key 0 = not a key).
         { "sneak", KEY_1 },
         { "reload", 0 },
+        // Use-on targeting (U01): the active hand's item button (a weapon enters the attack
+        // cursor, an item used on something the use cursor), and dropping the use cursor.
+        { "use_active_item", 0 },
+        { "cancel_use", 0 },
     };
 
     constexpr int kActionCount = static_cast<int>(sizeof(kActions) / sizeof(kActions[0]));
@@ -425,6 +439,14 @@ int gamepadPerform(void*, const fgp_command* cmd)
         if (strcmp(kActions[cmd->arg].name, "reload") == 0) {
             return interfaceGamepadReload() == 0 ? 1 : 0;
         }
+        if (strcmp(kActions[cmd->arg].name, "use_active_item") == 0) {
+            // The interface bar's item button (interface.cc), run at the safe point.
+            _intface_use_item();
+            return 1;
+        }
+        if (strcmp(kActions[cmd->arg].name, "cancel_use") == 0) {
+            return gamepadUseCancel() ? 1 : 0;
+        }
         if (strcmp(kActions[cmd->arg].name, "combat_button") == 0 && isInCombat()) {
             enqueueInputEvent(KEY_SPACE);
             return 1;
@@ -437,6 +459,8 @@ int gamepadPerform(void*, const fgp_command* cmd)
     case FGP_CMD_INTERACT:
     case FGP_CMD_LOOK:
     case FGP_CMD_RADIAL_PICK:
+    case FGP_CMD_USE_SKILL_ON:
+    case FGP_CMD_USE_ITEM_ON:
         if (gInterceptActions) {
             debugPrint("[fgp] intercepted command %d\n", cmd->type);
             return 1;
@@ -455,6 +479,19 @@ int gamepadPerform(void*, const fgp_command* cmd)
 void gamepadInterceptActions(void*, int32_t on)
 {
     gInterceptActions = on != 0;
+}
+
+int gamepadQueryText(void*, const char* name, int32_t arg, char* out, int32_t cap)
+{
+    (void)arg;
+    if (name == nullptr || out == nullptr || cap <= 0) {
+        return 0;
+    }
+    const int use = gamepadUseQueryText(name, out, cap);
+    if (use >= 0) {
+        return use;
+    }
+    return 0;
 }
 
 int gamepadQueryInt(void*, const char* name, int32_t arg, int32_t* out)

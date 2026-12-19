@@ -141,3 +141,26 @@ wheel with no focus). Host JSON `last_act.arg` is the picked verb.
 Host actions added for the shortcuts wheel: `rest` (Z, the Pip-Boy alarm clock) and
 `quickload_ask` (a native Yes/No box "Load quick save?", then F7). Named query `player.level_up`
 (`DUDE_STATE_LEVEL_UP_AVAILABLE`, the interface bar's LEVEL light) drives Character's badge.
+
+## Use-on targeting (U01)
+
+When the engine waits for a use target (`gameMouseGetMode()` is `USE_CROSSHAIR` or a
+`USE_<skill>` mode) the library's `targeting.use` context chooses the target and sends
+`FGP_CMD_USE_SKILL_ON` / `FGP_CMD_USE_ITEM_ON` with `arg = -1`. `gamepadUseOn` runs the branch of
+`_gmouse_handle_event` for that mode on the object (`actionUseSkill`, or
+`_action_use_an_item_on_object` with the combat AP charge), then drops the cursor as the engine
+does; a refused skill keeps the mode, as a click does. No hit test, so a target whose hot point
+lies in the clipped map-edge area still works (a click there hits nothing). `last_act` in the host
+JSON records it (type 6 / 7, arg -1).
+
+- `query_text "use.mode"`: `item` (`USE_CROSSHAIR`), `first_aid`, `doctor`, `lockpick`, `steal`,
+  `traps`, `science`, `repair`; `"use.label"`: the skill's name (`skillGetName`) or the active
+  item's. Both 0 outside a use mode.
+- Host actions `use_active_item` (`_intface_use_item`, the item button: RT) and `cancel_use` (the
+  cursor back to `GAME_MOUSE_MODE_MOVE`, as after a use).
+- `FGP_Q_SCRIPTED`: scenery that is not usable but has a script (`sid != -1`) is reported as
+  `FGP_OBJ_SCENERY_USABLE` with `FGP_OF_SCRIPTED` and no default action (`Kind::ScriptedScenery`),
+  only for that filter and `query_object`; `classify()` and everything else are unchanged.
+- Harness keys `skilldex_sneak` ... `skilldex_repair` (the Skilldex button codes 501-508) and host
+  JSON `game_time` and `messages` {count, last} (`displayMonitorGamepadMessages`, a counter in
+  `display_monitor.cc`).

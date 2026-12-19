@@ -86,6 +86,11 @@ int gamepadWorldPerform(const fgp_command* cmd);
 int gamepadRasterizeText(void* u, const char* utf8, int32_t font, uint32_t rgba, void** px, int32_t* w, int32_t* h);
 // Host JSON lines for the world (world_active, cursor_suppressed, hex_cursor).
 void gamepadWorldHostJson(std::string* s);
+// Use-on targeting (U01): query_text "use.mode" / "use.label" (-1 = not a use query) and the
+// cancel_use host action.
+int gamepadUseQueryText(const char* name, char* out, int32_t cap);
+bool gamepadUseCancel();
+int gamepadQueryText(void* u, const char* name, int32_t arg, char* out, int32_t cap);
 
 // ---- gamepad_camera.cc: camera commands (K01) ----
 struct GamepadCameraStats {

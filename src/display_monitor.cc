@@ -228,12 +228,28 @@ void displayMonitorExit()
     }
 }
 
+// Gamepad harness (U01): how many messages were printed and the last one, so live scripts can
+// see a use's outcome in the host JSON.
+static int gGamepadMessageCount = 0;
+static std::string gGamepadLastMessage;
+
+int displayMonitorGamepadMessages(const char** last)
+{
+    if (last != nullptr) {
+        *last = gGamepadLastMessage.c_str();
+    }
+    return gGamepadMessageCount;
+}
+
 // 0x43186C display_print
 void displayMonitorAddMessage(const char* str)
 {
     if (!gDisplayMonitorInitialized || str == nullptr) {
         return;
     }
+
+    gGamepadMessageCount++;
+    gGamepadLastMessage = str;
 
     // SFALL
     consoleFileAddMessage(str);

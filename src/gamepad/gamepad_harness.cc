@@ -31,8 +31,10 @@
 #include "../animation.h"
 #include "../critter.h"
 #include "../debug.h"
+#include "../display_monitor.h"
 #include "../game.h"
 #include "../game_mouse.h"
+#include "../scripts.h"
 #include "../inventory.h"
 #include "../map.h"
 #include "../map_edge.h"
@@ -284,6 +286,14 @@ int gamepadDumpHostJson(void*, char** json)
         cursorIsHidden() ? "true" : "false", static_cast<int>(gameMouseGetMode()));
 
     gamepadWorldHostJson(&s);
+    // U01: game time (a skill used by the player passes time) and the message window's last line.
+    {
+        const char* last = nullptr;
+        const int count = displayMonitorGamepadMessages(&last);
+        appendf(&s, "  \"game_time\": %u,\n  \"messages\": {\"count\": %d, \"last\": ", gameTimeGetTime(), count);
+        appendJsonString(&s, last);
+        s.append("},\n");
+    }
     inventoryGamepadHostJson(&s);
     appendf(&s, "  \"map\": %d,\n  \"elevation\": %d,\n", static_cast<int>(mapGetCurrentMap()), static_cast<int>(gElevation));
     if (gDude != nullptr) {
