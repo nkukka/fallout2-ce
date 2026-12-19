@@ -25,6 +25,7 @@ if(MSVC)
 endif()
 
 option(FALLOUT_VENDORED "Use vendored third-party libraries" ON)
+option(FALLOUT_GAMEPAD "Build the fallout-gamepad controller layer (adapter + library)" ON)
 option(FALLOUT_AUDIO_OGG "Enable OGG decoding with stb_vorbis when available" ON)
 
 set(FALLOUT_STB_VORBIS_DIR "" CACHE PATH "Directory containing stb_vorbis.c")
@@ -341,6 +342,11 @@ target_sources(${EXECUTABLE_NAME} PUBLIC
     "src/main.h"
 )
 
+target_sources(${EXECUTABLE_NAME} PRIVATE
+    "src/gamepad/gamepad_adapter.cc"
+    "src/gamepad/gamepad_adapter.h"
+)
+
 target_sources(${EXECUTABLE_NAME} PUBLIC ${FALLOUT_PLATFORM_SOURCES})
 
 target_include_directories(${EXECUTABLE_NAME} PUBLIC "third_party/lodepng")
@@ -536,6 +542,14 @@ target_include_directories(${EXECUTABLE_NAME} PRIVATE ${ZLIB_INCLUDE_DIRS})
 target_link_libraries(${EXECUTABLE_NAME} ${SDL2_LIBRARIES})
 target_link_libraries(${EXECUTABLE_NAME} ${SDL2_MAIN_LIBRARIES})
 target_include_directories(${EXECUTABLE_NAME} PRIVATE ${SDL2_INCLUDE_DIRS})
+
+if(FALLOUT_GAMEPAD)
+    add_subdirectory("third_party/fallout-gamepad")
+    target_link_libraries(${EXECUTABLE_NAME} fallout_gamepad::sdl2)
+    target_compile_definitions(${EXECUTABLE_NAME} PRIVATE FALLOUT_GAMEPAD=1)
+else()
+    target_compile_definitions(${EXECUTABLE_NAME} PRIVATE FALLOUT_GAMEPAD=0)
+endif()
 
 if((NOT ANDROID) AND (NOT IOS) AND (NOT CMAKE_SYSTEM_NAME MATCHES "Emscripten"))
     add_executable(ce-dat-tool
