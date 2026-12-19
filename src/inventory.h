@@ -62,6 +62,8 @@ int inventoryUnequip(Object* critter, Hand hand);
 int inventoryUnequipFunc(Object* critter, Hand hand, bool animate);
 int inventoryOpenLooting(Object* looter, Object* target);
 int inventoryOpenStealing(Object* thief, Object* target);
+int inventoryGamepadRows(int which);
+int inventoryGamepadSubject();
 void barterProcessUI(int win, Object* barterer, Object* playerTable, Object* bartererTable, int barterMod);
 int inventorySetTimer(Object* item);
 int inventoryGetWindow();

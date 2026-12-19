@@ -26,6 +26,7 @@
 #include "game.h"
 #include "game_dialog.h"
 #include "game_mouse.h"
+#include "gamepad/gamepad_adapter.h"
 #include "game_sound.h"
 #include "gamepad/gamepad_adapter.h"
 #include "input.h"
@@ -5325,12 +5326,79 @@ int inventoryOpenStealing(Object* thief, Object* target)
     return rc;
 }
 
+// Gamepad glue: how many rows of one visible list are occupied, so the focus graph does not stop
+// on empty slots. which: 0 your inventory, 1 their inventory, 2 your offer, 3 their offer (all of
+// them the first column), 4 and 5: the second column of your / their inventory on a loot screen
+// with two columns (0 otherwise; the slots fill row by row). Loot and barter only; -1 when neither
+// screen is up or the list does not exist.
+int inventoryGamepadRows(int which)
+{
+    const bool loot = GameMode::isInGameMode(GameMode::kLoot);
+    const bool barter = GameMode::isInGameMode(GameMode::kBarter);
+    if (!loot && !barter) {
+        return -1;
+    }
+
+    const Inventory* inventory = nullptr;
+    int offset = 0;
+    switch (which) {
+    case 0:
+    case 4:
+        inventory = _pud;
+        offset = _stack_offset[_curr_stack];
+        break;
+    case 1:
+    case 5:
+        inventory = _target_pud;
+        offset = _target_stack_offset[_target_curr_stack];
+        break;
+    case 2:
+        if (barter) {
+            inventory = gPlayerTableInventory;
+            offset = gPlayerTableOffset;
+        }
+        break;
+    case 3:
+        if (barter) {
+            inventory = gBartererTableInventory;
+            offset = gBartererTableOffset;
+        }
+        break;
+    }
+    if (inventory == nullptr) {
+        return -1;
+    }
+
+    const int occupied = std::clamp(inventory->length - offset, 0, gInventorySlotsCount);
+    const int columns = loot ? std::max(inventoryLootLayout.columns, 1) : 1;
+    if (which >= 4) {
+        return occupied / columns * (columns > 1 ? 1 : 0);
+    }
+    return (occupied + columns - 1) / columns;
+}
+
+// Gamepad glue: id of the container, corpse or trader on the other side (focus memory is kept per
+// subject); -1 when neither screen is up.
+int inventoryGamepadSubject()
+{
+    if (!GameMode::isInGameMode(GameMode::kLoot) && !GameMode::isInGameMode(GameMode::kBarter)) {
+        return -1;
+    }
+    Object* subject = _target_stack[0];
+    return subject != nullptr ? subject->id : -1;
+}
+
 // 0x474708
 // note: this is looting and stealing, not the inventory screen
 static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object* targetObj, bool isPlanting, int* stealXpOverridePtr)
 {
     assert(stealXpOverridePtr != nullptr);
     *stealXpOverridePtr = -1;
+
+    // Gamepad: a stack looted by the pad starts the quantity prompt at all of it (stealing at 1).
+    int padX;
+    int padY;
+    const bool padDrag = gamepadAdapterPointerPosition(&padX, &padY);
 
     bool needRefresh = true;
 
@@ -5390,7 +5458,7 @@ static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object* 
         } else if (immediate || inventoryLootMouseHitTestScroller(true)) {
             int quantityToMove = quantity;
             if (quantity > 1 && !immediate) {
-                quantityToMove = inventoryQuantitySelect(INVENTORY_WINDOW_TYPE_MOVE_ITEMS, item, quantity);
+                quantityToMove = inventoryQuantitySelect(INVENTORY_WINDOW_TYPE_MOVE_ITEMS, item, quantity, padDrag && !_gIsSteal ? quantity : 1);
             }
 
             if (quantityToMove != -1) {
@@ -5421,7 +5489,7 @@ static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object* 
         } else if (immediate || inventoryLootMouseHitTestScroller(false)) {
             int quantityToMove = quantity;
             if (quantity > 1 && !immediate) {
-                quantityToMove = inventoryQuantitySelect(INVENTORY_WINDOW_TYPE_MOVE_ITEMS, item, quantity);
+                quantityToMove = inventoryQuantitySelect(INVENTORY_WINDOW_TYPE_MOVE_ITEMS, item, quantity, padDrag && !_gIsSteal ? quantity : 1);
             }
 
             if (quantityToMove != -1) {

@@ -457,6 +457,38 @@ int gamepadQueryInt(void*, const char* name, int32_t arg, int32_t* out)
             return 1;
         }
     }
+    // S-barter: occupied rows of the loot and barter lists (UX 4.8, 4.9), and the other party's id.
+    if (strcmp(name, "inv.subject") == 0) {
+        const int subject = inventoryGamepadSubject();
+        if (subject < 0) {
+            return 0;
+        }
+        *out = subject;
+        return 1;
+    }
+    {
+        static const struct {
+            const char* name;
+            int which;
+        } kRows[] = {
+            { "inv.rows.yours", 0 },
+            { "inv.rows.theirs", 1 },
+            { "inv.rows.your_offer", 2 },
+            { "inv.rows.their_offer", 3 },
+            { "inv.rows.yours.b", 4 },
+            { "inv.rows.theirs.b", 5 },
+        };
+        for (const auto& r : kRows) {
+            if (strcmp(name, r.name) == 0) {
+                const int rows = inventoryGamepadRows(r.which);
+                if (rows < 0) {
+                    return 0;
+                }
+                *out = rows;
+                return 1;
+            }
+        }
+    }
     // Save/Load and Preferences (S-saveload).
     return gamepadScreensQueryInt(name, arg, out) ? 1 : 0;
 }
