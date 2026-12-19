@@ -10,7 +10,7 @@ include(FetchContent)
 
 FetchContent_Declare(fallout_gamepad
     GIT_REPOSITORY "https://github.com/nkukka/fallout-gamepad.git"
-    GIT_TAG "3fc4698053c8b7aecc189f45f66a7ad0bd97b70e"
+    GIT_TAG "50951399b987f139a40b21952d9caf86ae974ef4"
     GIT_PROGRESS TRUE
     EXCLUDE_FROM_ALL
 )
