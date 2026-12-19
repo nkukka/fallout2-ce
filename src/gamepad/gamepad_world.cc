@@ -491,8 +491,12 @@ namespace {
             return;
         }
         if (static_cast<int>(obj->outline) == it->second.ours) {
+            // The rect is taken while the outline is still on: objectGetRect grows it by the
+            // outline's pixel, which would otherwise stay on screen (as objectClearOutline does).
+            Rect rect;
+            objectGetRect(obj, &rect);
             obj->outline = static_cast<OutlineType>(it->second.previous);
-            refreshObject(obj);
+            tileWindowRefreshRect(&rect, obj->elevation);
         }
         gHighlights.erase(it);
     }
