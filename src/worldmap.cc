@@ -35,6 +35,7 @@
 #include "game_movie.h"
 #include "game_sound.h"
 #include "game_vars.h"
+#include "gamepad/gamepad_adapter.h"
 #include "input.h"
 #include "interface.h"
 #include "item.h"
@@ -3566,6 +3567,7 @@ static int wmWorldMapFunc(int a1)
 
         // SFALL: WorldmapLoopHook.
         sfall_gl_scr_process_worldmap();
+        gamepadAdapterSafePoint(kGamepadPhaseWorldmap);
 
         unsigned int now = getTicks();
 

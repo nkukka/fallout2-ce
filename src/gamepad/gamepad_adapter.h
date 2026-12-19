@@ -6,8 +6,8 @@
 #define FALLOUT_GAMEPAD_ADAPTER_H
 
 // Engine-side adapter for the fallout-gamepad library (architecture §4).
-// Every entry point is a no-op until the hook tasks fill it in. With FALLOUT_GAMEPAD=0
-// they are empty inline functions and the library is not linked.
+// With FALLOUT_GAMEPAD=0 every entry point is an empty inline function and the library is not
+// linked.
 
 #include <SDL.h>
 
@@ -19,6 +19,13 @@
 
 namespace fallout {
 
+// Safe-point phases (same values as the library's fgp_phase).
+enum GamepadPhase : int {
+    kGamepadPhaseWorld = 1,
+    kGamepadPhaseCombatTurn = 2,
+    kGamepadPhaseWorldmap = 4,
+};
+
 #if FALLOUT_GAMEPAD
 
 void gamepadAdapterInit();
@@ -29,8 +36,11 @@ void gamepadAdapterTick();
 void gamepadAdapterFocus(bool gained);
 void gamepadAdapterTextInput(bool begin);
 void gamepadAdapterTextField(int win, int x, int y, int maxLength);
-// Pointer filter / placement (hooks 9 and 10). Return true if the pad owns the pointer.
-bool gamepadAdapterFilterMouse(int* x, int* y);
+// Pointer filter (hook 9). x/y are what _mouse_info passes to _mouse_simulate_input (a delta in
+// relative mode, else absolute); buttons bit 0 = left, bit 1 = right. Returns true and replaces
+// all five values while the pad owns the pointer.
+bool gamepadAdapterFilterMouse(int* x, int* y, int* buttons, int* wheelX, int* wheelY);
+// Pointer placement (hook 10): the placed hotspot while the pad owns the pointer.
 bool gamepadAdapterPointerPosition(int* x, int* y);
 void gamepadAdapterRenderOverlay(SDL_Renderer* renderer);
 void gamepadAdapterSafePoint(int phase);
@@ -49,7 +59,7 @@ inline void gamepadAdapterTick() {}
 inline void gamepadAdapterFocus(bool) {}
 inline void gamepadAdapterTextInput(bool) {}
 inline void gamepadAdapterTextField(int, int, int, int) {}
-inline bool gamepadAdapterFilterMouse(int*, int*) { return false; }
+inline bool gamepadAdapterFilterMouse(int*, int*, int*, int*, int*) { return false; }
 inline bool gamepadAdapterPointerPosition(int*, int*) { return false; }
 inline void gamepadAdapterRenderOverlay(SDL_Renderer*) {}
 inline void gamepadAdapterSafePoint(int) {}

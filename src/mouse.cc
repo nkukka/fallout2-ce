@@ -8,6 +8,7 @@
 
 #include "color.h"
 #include "dinput.h"
+#include "gamepad/gamepad_adapter.h"
 #include "input.h"
 #include "interface.h"
 #include "kb.h"
@@ -290,6 +291,10 @@ SDL_Point mouseSampleCursorDrawPosition()
 
     if (!gMouseInitialized || gCursorIsHidden || _mouse_disabled || pointerUsesTouch || !gProgramIsActive) {
         return mouseGetCursorDrawPosition();
+    }
+
+    if (int padX, padY; gamepadAdapterPointerPosition(&padX, &padY)) {
+        return clipCursorPosition({ padX - _mouse_hotx, padY - _mouse_hoty });
     }
 
     auto point = mouseDeviceSamplePosition();
@@ -603,6 +608,12 @@ void _mouse_info()
         relativeGeneration = generation;
         x = delta.x;
         y = delta.y;
+    }
+
+    int padButtons;
+    if (gamepadAdapterFilterMouse(&x, &y, &padButtons, &mouseData.wheelX, &mouseData.wheelY)) {
+        buttons = ((padButtons & 1) != 0 ? MouseButtonEvent::LeftButtonDown : MouseButtonEvent::None)
+            | ((padButtons & 2) != 0 ? MouseButtonEvent::RightButtonDown : MouseButtonEvent::None);
     }
 
     _mouse_simulate_input(x, y, buttons);

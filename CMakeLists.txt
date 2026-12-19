@@ -345,6 +345,9 @@ target_sources(${EXECUTABLE_NAME} PUBLIC
 target_sources(${EXECUTABLE_NAME} PRIVATE
     "src/gamepad/gamepad_adapter.cc"
     "src/gamepad/gamepad_adapter.h"
+    "src/gamepad/gamepad_harness.cc"
+    "src/gamepad/gamepad_internal.h"
+    "src/gamepad/gamepad_queries.cc"
     "src/gamepad/gamepad_ui.cc"
     "src/gamepad/gamepad_ui.h"
 )

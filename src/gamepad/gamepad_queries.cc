@@ -1,0 +1,384 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+// Host state, logical keys, hotkey host actions and named queries (architecture §4).
+
+#include "gamepad_internal.h"
+
+#if FALLOUT_GAMEPAD
+
+#include <stdio.h>
+#include <string.h>
+
+#include <SDL.h>
+
+#include "../combat.h"
+#include "../db.h"
+#include "../debug.h"
+#include "../game.h"
+#include "../game_mouse.h"
+#include "../game_movie.h"
+#include "../input.h"
+#include "../kb.h"
+#include "../map.h"
+#include "../mouse.h"
+#include "../svga.h"
+#include "gamepad_ui.h"
+
+namespace fallout {
+
+namespace {
+
+    // ---- conditions ----
+
+    // GameMode flags keep their bit positions; adapter-only conditions live above bit 31.
+    // Names follow the library's data/contexts.json. Not mapped yet (no engine flag; the screen
+    // tasks add tags or bits): death, calledshot, perk, itempicker, townmap.
+    struct ConditionName {
+        const char* name;
+        uint64_t bit;
+    };
+
+    constexpr uint64_t kTextInputBit = 1ull << 32;
+    constexpr uint64_t kMovieBit = 1ull << 33;
+
+    const ConditionName kConditions[] = {
+        { "worldmap", GameMode::kWorldmap },
+        { "dialog", GameMode::kDialog },
+        { "options", GameMode::kOptions },
+        { "save_game", GameMode::kSaveGame },
+        { "load_game", GameMode::kLoadGame },
+        { "combat", GameMode::kCombat },
+        { "preferences", GameMode::kPreferences },
+        { "help", GameMode::kHelp },
+        { "editor", GameMode::kEditor },
+        { "pipboy", GameMode::kPipboy },
+        { "player_turn", GameMode::kPlayerTurn },
+        { "inventory", GameMode::kInventory },
+        { "automap", GameMode::kAutomap },
+        { "skilldex", GameMode::kSkilldex },
+        { "use_on", GameMode::kUseOn },
+        { "loot", GameMode::kLoot },
+        { "barter", GameMode::kBarter },
+        { "hero", GameMode::kHero },
+        { "dialog_review", GameMode::kDialogReview },
+        { "counter", GameMode::kCounter },
+        { "special", GameMode::kSpecial },
+        { "text_input", kTextInputBit },
+        { "movie", kMovieBit },
+    };
+
+    bool gTextInputActive = false;
+
+    // ---- logical keys ----
+
+    struct KeyName {
+        const char* name;
+        int key;
+    };
+
+    const KeyName kKeys[] = {
+        { "escape", KEY_ESCAPE },
+        { "enter", KEY_RETURN },
+        { "return", KEY_RETURN },
+        { "tab", KEY_TAB },
+        { "space", KEY_SPACE },
+        { "backspace", KEY_BACKSPACE },
+        { "home", KEY_HOME },
+        { "end", KEY_END },
+        { "page_up", KEY_PAGE_UP },
+        { "page_down", KEY_PAGE_DOWN },
+        { "insert", KEY_INSERT },
+        { "delete", KEY_DELETE },
+        { "arrow_up", KEY_ARROW_UP },
+        { "arrow_down", KEY_ARROW_DOWN },
+        { "arrow_left", KEY_ARROW_LEFT },
+        { "arrow_right", KEY_ARROW_RIGHT },
+        { "minus", KEY_MINUS },
+        { "plus", KEY_PLUS },
+        { "equal", KEY_EQUAL },
+        { "ctrl_s", KEY_CTRL_S },
+        { "ctrl_l", KEY_CTRL_L },
+        { "ctrl_q", KEY_CTRL_Q },
+        { "f1", KEY_F1 },
+        { "f2", KEY_F2 },
+        { "f3", KEY_F3 },
+        { "f4", KEY_F4 },
+        { "f5", KEY_F5 },
+        { "f6", KEY_F6 },
+        { "f7", KEY_F7 },
+        { "f8", KEY_F8 },
+        { "f9", KEY_F9 },
+        { "f10", KEY_F10 },
+        { "f11", KEY_F11 },
+        { "f12", KEY_F12 },
+    };
+
+    // ---- hotkey host actions (architecture §4 "Hotkey host actions need zero hooks") ----
+
+    const KeyName kActions[] = {
+        { "inventory", KEY_LOWERCASE_I },
+        { "skilldex", KEY_LOWERCASE_S },
+        { "character", KEY_LOWERCASE_C },
+        { "pipboy", KEY_LOWERCASE_P },
+        { "automap", KEY_TAB },
+        { "swap_hands", KEY_LOWERCASE_B },
+        { "attack_mode", KEY_LOWERCASE_N },
+        { "combat", KEY_LOWERCASE_A },
+        { "center", KEY_HOME },
+        { "options", KEY_ESCAPE },
+        { "help", KEY_F1 },
+        { "save", KEY_CTRL_S },
+        { "load", KEY_CTRL_L },
+        { "quicksave", KEY_F6 },
+        { "quickload", KEY_F7 },
+        { "end_turn", KEY_SPACE },
+        { "end_combat", KEY_RETURN },
+        // Out of combat: enter combat (a). In combat: end turn (Space). "End combat when no
+        // hostiles remain" (UX §2.3) needs an engine check and comes with the combat tasks.
+        { "combat_button", KEY_LOWERCASE_A },
+    };
+
+    constexpr int kActionCount = static_cast<int>(sizeof(kActions) / sizeof(kActions[0]));
+
+    bool gInterceptActions = false;
+
+    // ---- generations ----
+
+    uint32_t gMapGeneration = 1;
+    int gLastMap = -2;
+    int gLastElevation = -2;
+
+    uint32_t gPaletteGeneration = 1;
+    uint32_t gLastPaletteHash = 0;
+
+    uint32_t paletteHash()
+    {
+        const unsigned char* palette = gSdlSurface != nullptr ? directDrawGetPalette() : nullptr;
+        if (palette == nullptr) {
+            return 0;
+        }
+        uint32_t h = 2166136261u;
+        for (int i = 0; i < 256 * 3; i++) {
+            h = (h ^ palette[i]) * 16777619u;
+        }
+        return h;
+    }
+
+    int32_t cursorMode()
+    {
+        switch (gameMouseGetMode()) {
+        case GAME_MOUSE_MODE_ARROW:
+            return FGP_CURSOR_ARROW;
+        case GAME_MOUSE_MODE_MOVE:
+            return FGP_CURSOR_MOVE;
+        case GAME_MOUSE_MODE_CROSSHAIR:
+            return FGP_CURSOR_CROSSHAIR;
+        case GAME_MOUSE_MODE_USE_CROSSHAIR:
+        case GAME_MOUSE_MODE_USE_FIRST_AID:
+        case GAME_MOUSE_MODE_USE_DOCTOR:
+        case GAME_MOUSE_MODE_USE_LOCKPICK:
+        case GAME_MOUSE_MODE_USE_STEAL:
+        case GAME_MOUSE_MODE_USE_TRAPS:
+        case GAME_MOUSE_MODE_USE_SCIENCE:
+        case GAME_MOUSE_MODE_USE_REPAIR:
+            return FGP_CURSOR_USE;
+        default:
+            return FGP_CURSOR_OTHER;
+        }
+    }
+
+    bool tagIs(const char* tag, const char* name)
+    {
+        return tag != nullptr && strcmp(tag, name) == 0;
+    }
+
+    void fillOutput(fgp_host_state* out)
+    {
+        if (gSdlRenderer == nullptr) {
+            return;
+        }
+        int ow = 0;
+        int oh = 0;
+        if (SDL_GetRendererOutputSize(gSdlRenderer, &ow, &oh) != 0) {
+            return;
+        }
+        float sx = 1.0f;
+        float sy = 1.0f;
+        SDL_RenderGetScale(gSdlRenderer, &sx, &sy);
+        const int vw = static_cast<int>(out->screen_w * sx + 0.5f);
+        const int vh = static_cast<int>(out->screen_h * sy + 0.5f);
+        out->output_w = ow;
+        out->output_h = oh;
+        out->output_scale = sx;
+        out->output_viewport.x = (ow - vw) / 2;
+        out->output_viewport.y = (oh - vh) / 2;
+        out->output_viewport.w = vw;
+        out->output_viewport.h = vh;
+    }
+
+} // namespace
+
+void gamepadRegisterConditions(fgp_ctx* ctx)
+{
+    for (const ConditionName& c : kConditions) {
+        if (fgp_register_condition(ctx, c.name, c.bit) != FGP_OK) {
+            debugPrint("[fgp] condition %s not registered: %s\n", c.name, fgp_last_error(ctx));
+        }
+    }
+}
+
+void gamepadSetTextInputActive(bool active)
+{
+    gTextInputActive = active;
+}
+
+void gamepadGetState(void*, fgp_host_state* out)
+{
+    out->screen_w = screenGetWidth();
+    out->screen_h = screenGetHeight();
+    fillOutput(out);
+
+    uint64_t conditions = static_cast<uint64_t>(GameMode::getCurrentGameMode());
+    if (gTextInputActive) {
+        conditions |= kTextInputBit;
+    }
+    if (gameMovieIsPlaying()) {
+        conditions |= kMovieBit;
+    }
+    out->conditions = conditions;
+
+    const char* tag = gamepadCurrentScreenTag();
+    out->screen_tag = tag;
+
+    int x;
+    int y;
+    mouseGetPosition(&x, &y);
+    out->cursor_x = x;
+    out->cursor_y = y;
+    out->cursor_hidden = cursorIsHidden() ? 1 : 0;
+    out->cursor_mode = cursorMode();
+
+    const int map = static_cast<int>(mapGetCurrentMap());
+    const int elevation = static_cast<int>(gElevation);
+    if (map != gLastMap || elevation != gLastElevation) {
+        if (gLastMap != -2) {
+            gMapGeneration++;
+        }
+        gLastMap = map;
+        gLastElevation = elevation;
+    }
+    out->map_generation = gMapGeneration;
+
+    const uint32_t hash = paletteHash();
+    if (hash != gLastPaletteHash) {
+        gLastPaletteHash = hash;
+        gPaletteGeneration++;
+    }
+    out->palette_generation = gPaletteGeneration;
+
+    out->overlay_suppressed = (gameMovieIsPlaying() || tagIs(tag, "movie") || tagIs(tag, "credits")
+                                  || tagIs(tag, "endgame"))
+        ? 1
+        : 0;
+
+    // World fields (player tile/position/flags, AP, camera) stay at the library's -1 until B2.
+}
+
+int32_t gamepadResolveKey(void*, const char* name)
+{
+    if (name == nullptr || name[0] == '\0') {
+        return -1;
+    }
+    // Single printable characters map to themselves ("i", "1", "/").
+    if (name[1] == '\0' && name[0] > ' ' && name[0] < 127) {
+        return static_cast<unsigned char>(name[0]);
+    }
+    for (const KeyName& k : kKeys) {
+        if (strcmp(k.name, name) == 0) {
+            return k.key;
+        }
+    }
+    return -1;
+}
+
+int32_t gamepadResolveAction(void*, const char* name)
+{
+    if (name == nullptr) {
+        return -1;
+    }
+    for (int i = 0; i < kActionCount; i++) {
+        if (strcmp(kActions[i].name, name) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+void gamepadInjectKey(void*, int32_t key, int32_t down)
+{
+    // The engine's input queue holds logical key presses only; a release has no equivalent.
+    // enqueueInputEvent works while unfocused (SDL keyboard events are ignored then).
+    if (down) {
+        enqueueInputEvent(key);
+    }
+}
+
+int gamepadPerform(void*, const fgp_command* cmd)
+{
+    if (cmd == nullptr) {
+        return 0;
+    }
+    switch (cmd->type) {
+    case FGP_CMD_HOST_ACTION:
+        if (cmd->arg < 0 || cmd->arg >= kActionCount) {
+            return 0;
+        }
+        if (gInterceptActions) {
+            debugPrint("[fgp] intercepted host action %s\n", kActions[cmd->arg].name);
+            return 1;
+        }
+        if (strcmp(kActions[cmd->arg].name, "combat_button") == 0 && isInCombat()) {
+            enqueueInputEvent(KEY_SPACE);
+            return 1;
+        }
+        enqueueInputEvent(kActions[cmd->arg].key);
+        return 1;
+    default:
+        // World commands arrive with their tasks (B2+).
+        debugPrint("[fgp] command type %d not supported yet\n", cmd->type);
+        return 0;
+    }
+}
+
+void gamepadInterceptActions(void*, int32_t on)
+{
+    gInterceptActions = on != 0;
+}
+
+int gamepadQueryInt(void*, const char* name, int32_t, int32_t* out)
+{
+    if (name == nullptr || out == nullptr) {
+        return 0;
+    }
+    if (strcmp(name, "saves.exist") == 0) {
+        // Same files the Load screen probes (loadsave.cc: 100 pages x 10 slots).
+        char path[64];
+        for (int slot = 1; slot <= 1000; slot++) {
+            snprintf(path, sizeof(path), "SAVEGAME\\SLOT%.2d\\SAVE.DAT", slot);
+            int size;
+            if (dbGetFileSize(path, &size) == 0) {
+                *out = 1;
+                return 1;
+            }
+        }
+        *out = 0;
+        return 1;
+    }
+    return 0;
+}
+
+} // namespace fallout
+
+#endif

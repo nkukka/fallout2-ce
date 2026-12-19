@@ -16,6 +16,7 @@
 #include "dinput.h"
 #include "draw.h"
 #include "game.h"
+#include "gamepad/gamepad_adapter.h"
 #include "interface.h"
 #include "memory.h"
 #include "mouse.h"
@@ -703,6 +704,7 @@ void renderFrame(SDL_Point cursorPosition)
     SDL_RenderCopy(gSdlRenderer, gSdlTexture, nullptr, nullptr);
     // render movie SDL texture if present
     movieRenderDirectOverlay();
+    gamepadAdapterRenderOverlay(gSdlRenderer);
     SDL_RenderPresent(gSdlRenderer);
     ++framesPresented;
 }

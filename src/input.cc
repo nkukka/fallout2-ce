@@ -172,12 +172,15 @@ int inputInit()
     gTickerListHead = nullptr;
     gScreenshotKeyCode = KEY_ALT_C;
 
+    gamepadAdapterInit();
+
     return 0;
 }
 
 // 0x4C8B40
 void inputExit()
 {
+    gamepadAdapterExit();
     _GNW95_input_init();
     mouseFree();
     keyboardFree();
@@ -1024,6 +1027,10 @@ void _GNW95_process_message()
             continue;
         }
 
+        if (gamepadAdapterHandleEvent(&e)) {
+            continue;
+        }
+
         switch (e.type) {
         case SDL_MOUSEMOTION:
         case SDL_MOUSEBUTTONDOWN:
@@ -1169,11 +1176,13 @@ void _GNW95_lost_focus()
 void beginTextInput()
 {
     SDL_StartTextInput();
+    gamepadAdapterTextInput(true);
 }
 
 void endTextInput()
 {
     SDL_StopTextInput();
+    gamepadAdapterTextInput(false);
 }
 
 } // namespace fallout

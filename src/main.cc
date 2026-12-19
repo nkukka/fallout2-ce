@@ -21,6 +21,7 @@
 #include "game_movie.h"
 #include "game_sound.h"
 #include "game_speed.h"
+#include "gamepad/gamepad_adapter.h"
 #include "input.h"
 #include "kb.h"
 #include "loadsave.h"
@@ -425,6 +426,7 @@ static void mainLoop()
 
         // SFALL: MainLoopHook.
         sfall_gl_scr_process_main();
+        gamepadAdapterSafePoint(kGamepadPhaseWorld);
 
         gameHandleKey(keyCode, false);
 

@@ -20,6 +20,7 @@
 #include "game.h"
 #include "game_mouse.h"
 #include "game_sound.h"
+#include "gamepad/gamepad_adapter.h"
 #include "input.h"
 #include "interface.h"
 #include "item.h"
@@ -3283,6 +3284,7 @@ static int _combat_input()
 
         // SFALL: CombatLoopHook.
         sfall_gl_scr_process_main();
+        gamepadAdapterSafePoint(kGamepadPhaseCombatTurn);
 
         if (_action_explode_running()) {
             // NOTE: Uninline.

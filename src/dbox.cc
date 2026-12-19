@@ -460,6 +460,7 @@ int runTextInput(int win, std::string& text, int maxLength, int x, int y,
     redrawText();
     scheduler.presentNow();
 
+    gamepadAdapterTextField(win, x, y, maxLength);
     beginTextInput();
 
     int keyPressCount = 0;

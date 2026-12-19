@@ -25,3 +25,46 @@ cmake --build build -j$(nproc)
 - `GamepadScreenScope` tags: `mainmenu`, `charselect`, `elevator`, `dialogbox`, `credits`, `movie`, `endgame`.
 - Debug aid: `FGP_DEBUG_DUMP_UI=/path/ui.json` writes the enumeration as JSON once the screen tag has
   been stable for 1 s (first dump at the path, later ones as `ui.1.json`, `ui.2.json`, ...).
+
+## Adapter core and hooks (E02)
+
+| Hook | Engine file / function | Adapter entry |
+|---|---|---|
+| 3 | `input.cc` `inputInit()` / `inputExit()` | `gamepadAdapterInit` / `Exit` |
+| 4, 5 | `input.cc` `_GNW95_process_message()`, top of the event loop | `gamepadAdapterHandleEvent` (pad events are consumed; mouse, key, touch and focus events are reported to the library and still reach the engine) |
+| 6 | `input.cc` after `touch_process_gesture()` | `gamepadAdapterTick` |
+| 7 | `input.cc` `beginTextInput()` / `endTextInput()` | `gamepadAdapterTextInput` |
+| 8 | `dbox.cc` `runTextInput()` | `gamepadAdapterTextField` |
+| 9 | `mouse.cc` `_mouse_info()` before `_mouse_simulate_input` | `gamepadAdapterFilterMouse` |
+| 10 | `mouse.cc` `mouseSampleCursorDrawPosition()` | `gamepadAdapterPointerPosition` |
+| 11 | `svga.cc` `renderFrame()` before `SDL_RenderPresent` | `gamepadAdapterRenderOverlay` (overlay + PNG captures) |
+| 12-14 | `main.cc` game loop, `combat.cc` `_combat_input()`, `worldmap.cc` `wmWorldMapFunc()` | `gamepadAdapterSafePoint(kGamepadPhase*)` |
+
+Files: `gamepad_adapter.cc` (lifecycle, hooks), `gamepad_queries.cc` (host state, keys, hotkey
+actions, named queries), `gamepad_harness.cc` (log, files, capture, host JSON, exit).
+
+Environment:
+
+- `FGP_SCRIPT`, `FGP_DUMP_DIR`: harness script and output dir (set by `fo-dev-run -x/-o`). With a
+  script the adapter sets `FGP_IF_HARNESS_EXIT | FGP_IF_DISABLE_REAL_DEVICES`; the game exits with
+  the script's code (normal `exit()`, `_exit` after 5 s if that hangs; a pending PNG gets up to 2 s).
+- `FGP_PRESET`: read by the library. `FGP_DEBUG_OVERLAY`: a `FGP_DBG_*` mask or names
+  `focus_graph,candidates,path,state_text,all`.
+- `FGP_PROFILE`: overrides the profile; default `fo1in2` when `mods/fo1_base/` exists, else `fo2`.
+- `FGP_USER_DIR`: user files (`fallout-gamepad.json`, tuning); default the game dir.
+
+Conditions: every GameMode flag under the names in the library's `data/contexts.json`
+(`worldmap`, `dialog`, `options`, `save_game`, `load_game`, `combat`, `preferences`, `help`,
+`editor`, `pipboy`, `player_turn`, `inventory`, `automap`, `skilldex`, `use_on`, `loot`, `barter`,
+`hero`, `dialog_review`, `counter`, `special`) plus `text_input` and `movie`. Not mapped yet:
+`death`, `calledshot`, `perk`, `itempicker`, `townmap`.
+
+Host actions (`resolve_action`) are the hotkeys: `inventory skilldex character pipboy automap
+swap_hands attack_mode combat center options help save load quicksave quickload end_turn
+end_combat combat_button`. Logical key names: single printable characters, `escape enter tab
+space backspace home end page_up page_down insert delete arrow_* minus plus equal ctrl_s ctrl_l
+ctrl_q f1..f12`. Named queries: `saves.exist`.
+
+Unfocused input: `inject_key` uses `enqueueInputEvent` and the pointer goes through hook 9; both
+were verified with X focus held away from the game window inside Xephyr (host JSON
+`"focused": false`).
