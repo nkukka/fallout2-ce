@@ -103,3 +103,14 @@ player fields of `get_state`. Engine accessors in `animation.cc`: `dudeMoveToTil
 move-click path without the mouse), `animationStopAtNextTile(obj)`, `animationGetMoveProgress()`.
 Host JSON `walk` adds move progress, the settings that change moves, counters and path query
 timings. Findings: library `docs/plan/spikes/W01.md`.
+
+## Camera commands (K01)
+
+`gamepad_camera.cc`: `FGP_CMD_SCROLL_MAP` (arg/arg2 = x/y steps of `mapScroll`'s size, 32 px and
+24 px; at most 64) moves the view centre one step at a time with `tileSetCenter(tile, 0)`, the
+same limits as `mapScroll` (scroll limiting around the dude, EDG zone bounds, scroll blockers, the
+legacy border). A diagonal step blocked on one axis slides along the other. Unlike `mapScroll` it
+has no 33 ms rate limit and redraws the iso window once per command. Returns 1 when any step
+moved. `FGP_CMD_CENTER_ON` (arg = tile, -1 = the player) is `tileSetCenter(tile,
+TILE_SET_CENTER_REFRESH_WINDOW)` (EDG clamps instead of refusing, as on map load). Host JSON
+`camera`: centre tile, scroll/centre counters, the last request and how many steps it took.

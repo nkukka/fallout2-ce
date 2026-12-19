@@ -369,6 +369,9 @@ int gamepadPerform(void*, const fgp_command* cmd)
             return 1;
         }
         return gamepadWorldPerform(cmd);
+    case FGP_CMD_SCROLL_MAP:
+    case FGP_CMD_CENTER_ON:
+        return gamepadCameraPerform(cmd);
     default:
         // World commands arrive with their tasks (B2+).
         debugPrint("[fgp] command type %d not supported yet\n", cmd->type);

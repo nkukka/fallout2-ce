@@ -39,6 +39,7 @@
 #include "../object.h"
 #include "../settings.h"
 #include "../svga.h"
+#include "../tile.h"
 #include "../win32.h"
 #include "gamepad_ui.h"
 
@@ -307,9 +308,18 @@ int gamepadDumpHostJson(void*, char** json)
         walk.lastMoveFrom, walk.lastMoveTile, walk.lastMoveResult);
     appendf(&s, "\"stops\": %d, \"last_stop\": {\"from\": %d, \"result\": %d}, ", walk.stops, walk.lastStopFrom,
         walk.lastStopResult);
-    appendf(&s, "\"path_queries\": %d, \"path_us\": {\"last\": %u, \"max\": %u, \"mean\": %.1f}}\n",
+    appendf(&s, "\"path_queries\": %d, \"path_us\": {\"last\": %u, \"max\": %u, \"mean\": %.1f}},\n",
         walk.pathQueries, walk.lastPathUs, walk.maxPathUs,
         walk.pathQueries > 0 ? static_cast<double>(walk.totalPathUs) / walk.pathQueries : 0.0);
+
+    // Camera commands (K01).
+    const GamepadCameraStats& cam = gamepadCameraStats();
+    appendf(&s, "  \"camera\": {\"center_tile\": %d, \"scrolls\": %d, \"refused\": %d, ", gCenterTile, cam.scrolls,
+        cam.refused);
+    appendf(&s, "\"last_scroll\": {\"dx\": %d, \"dy\": %d, \"done_x\": %d, \"done_y\": %d}, ", cam.lastDx,
+        cam.lastDy, cam.lastDoneX, cam.lastDoneY);
+    appendf(&s, "\"centers\": %d, \"last_center\": {\"tile\": %d, \"result\": %d}, \"last_from\": %d}\n",
+        cam.centers, cam.lastCenterTile, cam.lastCenterResult, cam.lastFrom);
     s.append("}\n");
 
     char* out = static_cast<char*>(malloc(s.size() + 1));

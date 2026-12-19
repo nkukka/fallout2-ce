@@ -78,6 +78,23 @@ int gamepadRasterizeText(void* u, const char* utf8, int32_t font, uint32_t rgba,
 // Host JSON lines for the world (world_active, cursor_suppressed, hex_cursor).
 void gamepadWorldHostJson(std::string* s);
 
+// ---- gamepad_camera.cc: camera commands (K01) ----
+struct GamepadCameraStats {
+    int scrolls = 0;
+    int refused = 0; // scrolls that moved nothing (every step at a limit)
+    int lastDx = 0;
+    int lastDy = 0;
+    int lastDoneX = 0; // steps actually taken by the last scroll
+    int lastDoneY = 0;
+    int centers = 0;
+    int lastCenterTile = -1;
+    int lastCenterResult = 0; // tileSetCenter
+    int lastFrom = -1; // centre tile before the last command
+};
+const GamepadCameraStats& gamepadCameraStats();
+// FGP_CMD_SCROLL_MAP and FGP_CMD_CENTER_ON.
+int gamepadCameraPerform(const fgp_command* cmd);
+
 // ---- gamepad_harness.cc: log, files, frame capture, host JSON, exit ----
 void gamepadLog(void* u, int level, const char* msg);
 void gamepadFreeBuffer(void* u, void* p);
