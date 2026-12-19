@@ -13,8 +13,11 @@
 
 #include <SDL.h>
 
+#include "../color.h"
 #include "../combat.h"
+#include "../critter.h"
 #include "../db.h"
+#include "../dbox.h"
 #include "../debug.h"
 #include "../game.h"
 #include "../game_mouse.h"
@@ -133,6 +136,10 @@ namespace {
         { "load", KEY_CTRL_L },
         { "quicksave", KEY_F6 },
         { "quickload", KEY_F7 },
+        // Shortcuts wheel (Q01): Rest opens the Pip-Boy alarm clock (the engine refuses it in
+        // combat); quickload_ask asks "Load quick save?" first and then takes the F7 path.
+        { "rest", KEY_LOWERCASE_Z },
+        { "quickload_ask", KEY_F7 },
         { "end_turn", KEY_SPACE },
         { "end_combat", KEY_RETURN },
         // Out of combat: enter combat (a). In combat: end turn (Space). "End combat when no
@@ -353,6 +360,15 @@ int gamepadPerform(void*, const fgp_command* cmd)
             debugPrint("[fgp] intercepted host action %s\n", kActions[cmd->arg].name);
             return 1;
         }
+        if (strcmp(kActions[cmd->arg].name, "quickload_ask") == 0) {
+            // A native Yes/No box (dbox.cc; Escape and B answer No), run here at the safe point
+            // like the engine's own hotkeys run their screens from gameHandleKey.
+            const char* body[] = { "Unsaved progress is lost." };
+            if (showDialogBox("Load quick save?", body, 1, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::YesNoButtons) == 1) {
+                enqueueInputEvent(KEY_F7);
+            }
+            return 1;
+        }
         if (strcmp(kActions[cmd->arg].name, "combat_button") == 0 && isInCombat()) {
             enqueueInputEvent(KEY_SPACE);
             return 1;
@@ -364,6 +380,7 @@ int gamepadPerform(void*, const fgp_command* cmd)
         return gamepadWalkPerform(cmd);
     case FGP_CMD_INTERACT:
     case FGP_CMD_LOOK:
+    case FGP_CMD_RADIAL_PICK:
         if (gInterceptActions) {
             debugPrint("[fgp] intercepted command %d\n", cmd->type);
             return 1;
@@ -388,6 +405,11 @@ int gamepadQueryInt(void*, const char* name, int32_t, int32_t* out)
 {
     if (name == nullptr || out == nullptr) {
         return 0;
+    }
+    if (strcmp(name, "player.level_up") == 0) {
+        // The interface bar's LEVEL indicator (interface.cc): skill points or a perk waiting.
+        *out = gDude != nullptr && dudeHasState(DUDE_STATE_LEVEL_UP_AVAILABLE) ? 1 : 0;
+        return 1;
     }
     if (strcmp(name, "saves.exist") == 0) {
         // Same files the Load screen probes (loadsave.cc: 100 pages x 10 slots).

@@ -71,7 +71,13 @@ void gamepadForgetHighlights();
 void gamepadSetEngineCursor(void* u, int32_t visible, int32_t mode);
 // query_tile's occupant: the topmost candidate object on the tile (not the player), or 0.
 fgp_handle gamepadTileOccupant(int tile);
-// FGP_CMD_INTERACT / FGP_CMD_LOOK on cmd->target (A01): the native click paths.
+// Action wheel (Q01): the verbs of the engine's long-click action menu for an object, its menu
+// art as RGBA, and query_handle("player").
+int gamepadQueryObjectActions(void* u, fgp_handle h, fgp_radial_item* out, int cap);
+int gamepadFetchIcon(void* u, int32_t icon, void** px, int32_t* w, int32_t* h);
+int gamepadQueryHandle(void* u, const char* name, fgp_handle* out);
+// FGP_CMD_INTERACT / FGP_CMD_LOOK / FGP_CMD_RADIAL_PICK on cmd->target (A01, Q01): the native
+// click and action-menu paths.
 int gamepadWorldPerform(const fgp_command* cmd);
 // rasterize_text: the engine's font as RGBA8 with a one-pixel shadow (A01 hint bar).
 int gamepadRasterizeText(void* u, const char* utf8, int32_t font, uint32_t rgba, void** px, int32_t* w, int32_t* h);

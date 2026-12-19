@@ -114,3 +114,21 @@ has no 33 ms rate limit and redraws the iso window once per command. Returns 1 w
 moved. `FGP_CMD_CENTER_ON` (arg = tile, -1 = the player) is `tileSetCenter(tile,
 TILE_SET_CENTER_REFRESH_WINDOW)` (EDG clamps instead of refusing, as on map load). Host JSON
 `camera`: centre tile, scroll/centre counters, the last request and how many steps it took.
+
+## Action wheel and shortcuts (Q01)
+
+`gamepad_world.cc`: `query_object_actions` lists the verbs of the engine's long-click action menu
+(`game_mouse.cc`, `_gmouse_handle_event`) for the object, as `fgp_radial_item`s with the library's
+`FGP_RADIAL_*` verb in `slot`: the default action (tap A's, `command` 100, label = the hint verb),
+Use item on (`INVENTORY`), Use skill on (`USE_SKILL`), Look, Push, Rotate (the player only), and a
+second engine "Use" on a talker (party trade with `party_trade_from_menu`, or loot) as
+`FGP_RADIAL_EXTRA`. `command` is the `GAME_MOUSE_ACTION_MENU_ITEM_*` value; `FGP_CMD_RADIAL_PICK`
+runs the engine's own handling of that entry on the target (Use item on opens
+`inventoryOpenUseItemOn`, Use skill on opens `skilldexOpen` and then `actionUseSkill`). `icon` is
+the entry's menu art (`InterfaceFrameId`, normal frame); `fetch_icon` returns it as RGBA in the
+screen's current palette (index 0 transparent). `query_handle("player")` is the dude's handle (the
+wheel with no focus). Host JSON `last_act.arg` is the picked verb.
+
+Host actions added for the shortcuts wheel: `rest` (Z, the Pip-Boy alarm clock) and
+`quickload_ask` (a native Yes/No box "Load quick save?", then F7). Named query `player.level_up`
+(`DUDE_STATE_LEVEL_UP_AVAILABLE`, the interface bar's LEVEL light) drives Character's badge.

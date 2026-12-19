@@ -24,15 +24,21 @@
 #include "../animation.h"
 #include "../combat.h"
 #include "../critter.h"
+#include "../dbox.h"
 #include "../game.h"
 #include "../game_mouse.h"
+#include "../input.h"
 #include "../interface.h"
+#include "../inventory.h"
 #include "../item.h"
+#include "../kb.h"
 #include "../map.h"
 #include "../object.h"
 #include "../party_member.h"
 #include "../proto.h"
 #include "../proto_instance.h"
+#include "../settings.h"
+#include "../skilldex.h"
 #include "../stat.h"
 #include "../svga.h"
 #include "../text_font.h"
@@ -741,6 +747,7 @@ namespace {
         int count = 0;
         int type = 0;
         int result = 0; // 1 = started, 0 = refused
+        int arg = 0; // FGP_CMD_RADIAL_PICK: the wheel verb (kWheel* / GAME_MOUSE_ACTION_MENU_ITEM_*)
         fgp_handle handle = FGP_HANDLE_NONE;
         std::string name;
         std::string verb;
@@ -798,7 +805,302 @@ namespace {
         }
     }
 
+    // ---- action wheel (Q01): the verbs of the engine's own action menu ----
+    // game_mouse.cc builds the menu of a long left click per object type; the wheel offers the
+    // same verbs. The default action is tap A's (doInteract), so the up wedge and tap A agree.
+
+    constexpr int kWheelInteract = 100; // command of the default-action entry
+
+    // gameMouseLongPressUsesLootActionForCritter (game_mouse.cc, static there) without its check
+    // that the engine's menu art has room for seven entries: the wheel always has room.
+    bool partyTradeFromMenu(Object* obj)
+    {
+        return settings.qol.party_trade_from_menu && obj != gDude && !isInCombat()
+            && objectIsPartyMember(obj) && _obj_action_can_talk_to(obj);
+    }
+
+    // The engine menu entries (GAME_MOUSE_ACTION_MENU_ITEM_*) of a long click on obj, as
+    // game_mouse.cc lists them, without Cancel.
+    std::vector<int> engineMenu(Object* obj)
+    {
+        std::vector<int> items;
+        switch (FrmId(obj).objectType()) {
+        case OBJ_TYPE_ITEM:
+            items.push_back(GAME_MOUSE_ACTION_MENU_ITEM_USE);
+            items.push_back(GAME_MOUSE_ACTION_MENU_ITEM_LOOK);
+            if (itemGetType(obj) == ITEM_TYPE_CONTAINER) {
+                items.push_back(GAME_MOUSE_ACTION_MENU_ITEM_INVENTORY);
+                items.push_back(GAME_MOUSE_ACTION_MENU_ITEM_USE_SKILL);
+            }
+            break;
+        case OBJ_TYPE_CRITTER:
+            if (obj == gDude) {
+                items.push_back(GAME_MOUSE_ACTION_MENU_ITEM_ROTATE);
+            } else {
+                if (_obj_action_can_talk_to(obj)) {
+                    if (!isInCombat()) {
+                        items.push_back(GAME_MOUSE_ACTION_MENU_ITEM_TALK);
+                    }
+                    if (partyTradeFromMenu(obj)) {
+                        items.push_back(GAME_MOUSE_ACTION_MENU_ITEM_USE);
+                    }
+                } else if (!critterFlagCheck(ProtoId(obj), CRITTER_NO_STEAL)) {
+                    items.push_back(GAME_MOUSE_ACTION_MENU_ITEM_USE);
+                }
+                if (actionCheckPush(gDude, obj)) {
+                    items.push_back(GAME_MOUSE_ACTION_MENU_ITEM_PUSH);
+                }
+            }
+            items.push_back(GAME_MOUSE_ACTION_MENU_ITEM_LOOK);
+            items.push_back(GAME_MOUSE_ACTION_MENU_ITEM_INVENTORY);
+            items.push_back(GAME_MOUSE_ACTION_MENU_ITEM_USE_SKILL);
+            break;
+        case OBJ_TYPE_SCENERY:
+            if (_obj_action_can_use(obj)) {
+                items.push_back(GAME_MOUSE_ACTION_MENU_ITEM_USE);
+            }
+            items.push_back(GAME_MOUSE_ACTION_MENU_ITEM_LOOK);
+            items.push_back(GAME_MOUSE_ACTION_MENU_ITEM_INVENTORY);
+            items.push_back(GAME_MOUSE_ACTION_MENU_ITEM_USE_SKILL);
+            break;
+        case OBJ_TYPE_WALL:
+            items.push_back(GAME_MOUSE_ACTION_MENU_ITEM_LOOK);
+            if (_obj_action_can_use(obj)) {
+                items.push_back(GAME_MOUSE_ACTION_MENU_ITEM_INVENTORY);
+            }
+            break;
+        default:
+            break;
+        }
+        return items;
+    }
+
+    // The action-menu art (interface.lst) of a menu entry, normal frame; the wheel's icon id.
+    int menuIcon(int item)
+    {
+        switch (item) {
+        case GAME_MOUSE_ACTION_MENU_ITEM_INVENTORY:
+            return static_cast<int>(InterfaceFrameId::Inventory);
+        case GAME_MOUSE_ACTION_MENU_ITEM_LOOK:
+            return static_cast<int>(InterfaceFrameId::Look);
+        case GAME_MOUSE_ACTION_MENU_ITEM_ROTATE:
+            return static_cast<int>(InterfaceFrameId::Rotate);
+        case GAME_MOUSE_ACTION_MENU_ITEM_TALK:
+            return static_cast<int>(InterfaceFrameId::Talk);
+        case GAME_MOUSE_ACTION_MENU_ITEM_USE:
+            return static_cast<int>(InterfaceFrameId::UseGet);
+        case GAME_MOUSE_ACTION_MENU_ITEM_USE_SKILL:
+            return static_cast<int>(InterfaceFrameId::Skill);
+        case GAME_MOUSE_ACTION_MENU_ITEM_PUSH:
+            return static_cast<int>(InterfaceFrameId::Push);
+        default:
+            return -1;
+        }
+    }
+
+    bool knownIcon(int icon)
+    {
+        for (int item = 0; item < GAME_MOUSE_ACTION_MENU_ITEM_COUNT; item++) {
+            if (menuIcon(item) == icon) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void addItem(std::vector<fgp_radial_item>* out, int32_t slot, const char* label, int command, int icon)
+    {
+        fgp_radial_item it;
+        memset(&it, 0, sizeof(it));
+        it.slot = slot;
+        snprintf(it.label, sizeof(it.label), "%s", label);
+        it.icon = icon;
+        it.command = command;
+        it.arg = 0;
+        it.enabled = 1;
+        out->push_back(it);
+    }
+
+    std::vector<fgp_radial_item> wheelItems(Object* obj, Kind kind)
+    {
+        std::vector<fgp_radial_item> out;
+        const std::vector<int> menu = engineMenu(obj);
+        auto has = [&](int item) { return std::find(menu.begin(), menu.end(), item) != menu.end(); };
+        // Up: the default action (what tap A does), with the icon of the engine verb behind it.
+        const char* verb = kind == Kind::Player ? "" : defaultVerb(obj, kind);
+        bool defaultIsTalk = strcmp(verb, "Talk") == 0;
+        if (verb[0] != '\0') {
+            addItem(&out, FGP_RADIAL_DEFAULT, verb, kWheelInteract,
+                menuIcon(defaultIsTalk ? GAME_MOUSE_ACTION_MENU_ITEM_TALK : GAME_MOUSE_ACTION_MENU_ITEM_USE));
+        }
+        // A second engine verb the default does not cover (party trade, or stealing from a talker).
+        if (has(GAME_MOUSE_ACTION_MENU_ITEM_USE) && (defaultIsTalk || verb[0] == '\0')) {
+            addItem(&out, defaultIsTalk ? FGP_RADIAL_EXTRA : FGP_RADIAL_DEFAULT, "Use", GAME_MOUSE_ACTION_MENU_ITEM_USE,
+                menuIcon(GAME_MOUSE_ACTION_MENU_ITEM_USE));
+        }
+        if (has(GAME_MOUSE_ACTION_MENU_ITEM_INVENTORY)) {
+            addItem(&out, FGP_RADIAL_USE_ITEM_ON, "Use item on", GAME_MOUSE_ACTION_MENU_ITEM_INVENTORY,
+                menuIcon(GAME_MOUSE_ACTION_MENU_ITEM_INVENTORY));
+        }
+        if (has(GAME_MOUSE_ACTION_MENU_ITEM_USE_SKILL)) {
+            addItem(&out, FGP_RADIAL_USE_SKILL_ON, "Use skill on", GAME_MOUSE_ACTION_MENU_ITEM_USE_SKILL,
+                menuIcon(GAME_MOUSE_ACTION_MENU_ITEM_USE_SKILL));
+        }
+        // Look: always (the engine examines anything, exit grids included).
+        addItem(&out, FGP_RADIAL_LOOK, "Look", GAME_MOUSE_ACTION_MENU_ITEM_LOOK, menuIcon(GAME_MOUSE_ACTION_MENU_ITEM_LOOK));
+        if (has(GAME_MOUSE_ACTION_MENU_ITEM_PUSH)) {
+            addItem(&out, FGP_RADIAL_PUSH, "Push", GAME_MOUSE_ACTION_MENU_ITEM_PUSH, menuIcon(GAME_MOUSE_ACTION_MENU_ITEM_PUSH));
+        }
+        if (has(GAME_MOUSE_ACTION_MENU_ITEM_ROTATE)) {
+            addItem(&out, FGP_RADIAL_ROTATE, "Rotate", GAME_MOUSE_ACTION_MENU_ITEM_ROTATE,
+                menuIcon(GAME_MOUSE_ACTION_MENU_ITEM_ROTATE));
+        }
+        return out;
+    }
+
+    // The engine's own handling of a picked menu entry (game_mouse.cc, _gmouse_handle_event).
+    bool doWheelVerb(Object* obj, Kind kind, int verb)
+    {
+        switch (verb) {
+        case kWheelInteract:
+            return doInteract(obj, kind);
+        case GAME_MOUSE_ACTION_MENU_ITEM_LOOK:
+            if (objectExamine(gDude, obj) == -1) {
+                objectLookAt(gDude, obj);
+            }
+            return true;
+        case GAME_MOUSE_ACTION_MENU_ITEM_ROTATE: {
+            Rect rect;
+            if (objectRotateClockwise(obj, &rect) == 0) {
+                tileWindowRefreshRect(&rect, obj->elevation);
+            }
+            return true;
+        }
+        case GAME_MOUSE_ACTION_MENU_ITEM_TALK:
+            return actionTalk(gDude, obj) != -1;
+        case GAME_MOUSE_ACTION_MENU_ITEM_USE:
+            switch (FrmId(obj).objectType()) {
+            case OBJ_TYPE_SCENERY:
+                return _action_use_an_object(gDude, obj) != -1;
+            case OBJ_TYPE_CRITTER:
+                if (partyTradeFromMenu(obj)) {
+                    return actionUseSkill(gDude, obj, SKILL_STEAL) != -1;
+                }
+                return actionLootCritter(gDude, obj) != -1;
+            default:
+                return actionPickUp(gDude, obj) != -1;
+            }
+        case GAME_MOUSE_ACTION_MENU_ITEM_INVENTORY:
+            // The item picker (the engine's use-item-on inventory), then the use on obj.
+            inventoryOpenUseItemOn(obj);
+            return true;
+        case GAME_MOUSE_ACTION_MENU_ITEM_USE_SKILL: {
+            Skill skill = SKILL_INVALID;
+            switch (skilldexOpen()) {
+            case SKILLDEX_RC_SNEAK:
+                _action_skill_use(SKILL_SNEAK);
+                return true;
+            case SKILLDEX_RC_LOCKPICK:
+                skill = SKILL_LOCKPICK;
+                break;
+            case SKILLDEX_RC_STEAL:
+                skill = SKILL_STEAL;
+                break;
+            case SKILLDEX_RC_TRAPS:
+                skill = SKILL_TRAPS;
+                break;
+            case SKILLDEX_RC_FIRST_AID:
+                skill = SKILL_FIRST_AID;
+                break;
+            case SKILLDEX_RC_DOCTOR:
+                skill = SKILL_DOCTOR;
+                break;
+            case SKILLDEX_RC_SCIENCE:
+                skill = SKILL_SCIENCE;
+                break;
+            case SKILLDEX_RC_REPAIR:
+                skill = SKILL_REPAIR;
+                break;
+            default:
+                return true; // closed without a skill: nothing to do
+            }
+            return actionUseSkill(gDude, obj, skill) != -1;
+        }
+        case GAME_MOUSE_ACTION_MENU_ITEM_PUSH:
+            return actionPush(gDude, obj) != -1;
+        default:
+            return false;
+        }
+    }
+
 } // namespace
+
+int gamepadQueryObjectActions(void*, fgp_handle h, fgp_radial_item* out, int cap)
+{
+    Object* obj = resolve(h);
+    if (obj == nullptr) {
+        return 0;
+    }
+    const Kind kind = classify(obj);
+    if (kind == Kind::None) {
+        return 0;
+    }
+    const std::vector<fgp_radial_item> items = wheelItems(obj, kind);
+    for (int i = 0; out != nullptr && i < cap && i < static_cast<int>(items.size()); i++) {
+        out[i] = items[i];
+    }
+    return static_cast<int>(items.size());
+}
+
+int gamepadFetchIcon(void*, int32_t icon, void** px, int32_t* w, int32_t* h)
+{
+    if (px == nullptr || w == nullptr || h == nullptr || !knownIcon(icon) || gSdlSurface == nullptr
+        || gSdlSurface->format->palette == nullptr) {
+        return 0;
+    }
+    CacheEntry* handle;
+    Art* art = artLock(InterfaceFrmId(static_cast<InterfaceFrameId>(icon)), &handle);
+    if (art == nullptr) {
+        return 0;
+    }
+    int result = 0;
+    const int width = artGetWidth(art);
+    const int height = artGetHeight(art);
+    const unsigned char* data = artGetFrameData(art);
+    if (data != nullptr && width > 0 && height > 0) {
+        unsigned char* rgba = static_cast<unsigned char*>(malloc(static_cast<size_t>(width) * height * 4));
+        if (rgba != nullptr) {
+            // The colours the screen shows now (palette, gamma, fades); index 0 is transparent.
+            const SDL_Color* colors = gSdlSurface->format->palette->colors;
+            for (int i = 0; i < width * height; i++) {
+                const unsigned char index = data[i];
+                unsigned char* p = rgba + static_cast<size_t>(i) * 4;
+                p[0] = colors[index].r;
+                p[1] = colors[index].g;
+                p[2] = colors[index].b;
+                p[3] = index == 0 ? 0 : 255;
+            }
+            *px = rgba;
+            *w = width;
+            *h = height;
+            result = 1;
+        }
+    }
+    artUnlock(handle);
+    return result;
+}
+
+int gamepadQueryHandle(void*, const char* name, fgp_handle* out)
+{
+    if (name == nullptr || out == nullptr) {
+        return 0;
+    }
+    if (strcmp(name, "player") == 0 && worldActive()) {
+        *out = handleFor(gDude);
+        return 1;
+    }
+    return 0;
+}
 
 int gamepadWorldPerform(const fgp_command* cmd)
 {
@@ -818,11 +1120,14 @@ int gamepadWorldPerform(const fgp_command* cmd)
         ok = true; // as the engine's own Look: the text goes to the message window
     } else if (cmd->type == FGP_CMD_INTERACT) {
         ok = doInteract(obj, kind);
+    } else if (cmd->type == FGP_CMD_RADIAL_PICK) {
+        ok = doWheelVerb(obj, kind, cmd->arg);
     } else {
         return 0;
     }
     gLastAct.count++;
     gLastAct.type = cmd->type;
+    gLastAct.arg = cmd->type == FGP_CMD_RADIAL_PICK ? cmd->arg : 0;
     gLastAct.result = ok ? 1 : 0;
     gLastAct.handle = cmd->target;
     char name[64];
@@ -841,8 +1146,8 @@ void gamepadWorldHostJson(std::string* s)
     if (gLastAct.count > 0) {
         Object* obj = resolve(gLastAct.handle);
         const Kind kind = obj != nullptr ? classify(obj) : Kind::None;
-        snprintf(buf, sizeof(buf), "  \"last_act\": {\"count\": %d, \"type\": %d, \"result\": %d, \"kind\": \"%s\", \"tile\": %d, \"live\": %s, ",
-            gLastAct.count, gLastAct.type, gLastAct.result, kindName(static_cast<Kind>(gLastAct.kind)), gLastAct.tile, obj != nullptr ? "true" : "false");
+        snprintf(buf, sizeof(buf), "  \"last_act\": {\"count\": %d, \"type\": %d, \"arg\": %d, \"result\": %d, \"kind\": \"%s\", \"tile\": %d, \"live\": %s, ",
+            gLastAct.count, gLastAct.type, gLastAct.arg, gLastAct.result, kindName(static_cast<Kind>(gLastAct.kind)), gLastAct.tile, obj != nullptr ? "true" : "false");
         s->append(buf);
         s->append("\"name\": \"");
         for (char c : gLastAct.name) {

@@ -153,6 +153,9 @@ void gamepadAdapterInit()
     host.set_object_highlight = gamepadSetObjectHighlight;
     host.set_engine_cursor = gamepadSetEngineCursor;
     host.rasterize_text = gamepadRasterizeText;
+    host.query_object_actions = gamepadQueryObjectActions;
+    host.fetch_icon = gamepadFetchIcon;
+    host.query_handle = gamepadQueryHandle;
 
     fgp_init init;
     fgp_init_defaults(&init);
