@@ -82,8 +82,11 @@ bool collectWindow(Window* window, Button* button, void* user)
         return true;
     }
     WindowEnum* e = static_cast<WindowEnum*>(user);
+    // The library grows its buffer when the count returned exceeds its capacity, so keep
+    // counting past the cap and store only what fits.
     if (e->count >= e->cap) {
-        return false;
+        e->count++;
+        return true;
     }
     fgp_ui_window* w = &e->out[e->count];
     memset(w, 0, sizeof(*w));
@@ -113,7 +116,8 @@ bool collectElement(Window* window, Button* button, void* user)
         return true;
     }
     if (e->count >= e->cap) {
-        return false;
+        e->count++;
+        return true;
     }
     fgp_ui_element* el = &e->out[e->count++];
     memset(el, 0, sizeof(*el));
@@ -165,6 +169,7 @@ void writeDump(const char* basePath)
 
     fgp_ui_window windows[kMaxWindows];
     int windowCount = gamepadUiEnumWindows(nullptr, windows, kMaxWindows);
+    if (windowCount > kMaxWindows) windowCount = kMaxWindows;
 
     const char* tag = gamepadCurrentScreenTag();
     fprintf(f, "{\n  \"screen_tag\": ");
@@ -180,6 +185,7 @@ void writeDump(const char* basePath)
         else fprintf(f, "null");
         fprintf(f, ", \"rect\": [%d, %d, %d, %d], \"elements\": [", w.rect.x, w.rect.y, w.rect.w, w.rect.h);
         int n = gamepadUiEnumElements(nullptr, w.window_id, elements, kMaxElements);
+        if (n > kMaxElements) n = kMaxElements;
         for (int j = 0; j < n; j++) {
             const fgp_ui_element& el = elements[j];
             fprintf(f, "%s\n      {\"id\": %d, \"rect\": [%d, %d, %d, %d], \"flags\": %u, \"codes\": {\"enter\": %d, \"exit\": %d, \"down\": %d, \"up\": %d, \"rdown\": %d, \"rup\": %d}}",

@@ -13,6 +13,7 @@
 
 #include <SDL.h>
 
+#include "../character_editor.h"
 #include "../color.h"
 #include "../combat.h"
 #include "../critter.h"
@@ -117,6 +118,11 @@ namespace {
         { "f10", KEY_F10 },
         { "f11", KEY_F11 },
         { "f12", KEY_F12 },
+        // Character editor and perk picker (S-chareditor): see character_editor.h.
+        { "editor_toggle", kGamepadEditorToggleKey },
+        { "perk_select_only", kGamepadPerkSelectOnlyKey },
+        { "editor_folder_prev", kGamepadEditorFolderPrevKey },
+        { "editor_folder_next", kGamepadEditorFolderNextKey },
     };
 
     // ---- hotkey host actions (architecture §4 "Hotkey host actions need zero hooks") ----
@@ -438,6 +444,14 @@ int gamepadQueryInt(void*, const char* name, int32_t arg, int32_t* out)
         }
         *out = 0;
         return 1;
+    }
+    // Character editor and perk picker (S-chareditor).
+    if (strncmp(name, "editor.", 7) == 0 || strncmp(name, "perk.", 5) == 0) {
+        int32_t value = 0;
+        if (characterEditorQueryInt(name, arg, &value)) {
+            *out = value;
+            return 1;
+        }
     }
     return 0;
 }

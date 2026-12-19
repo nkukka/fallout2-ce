@@ -285,6 +285,18 @@ bool gamepadAdapterFilterMouse(int* x, int* y, int* buttons, int* wheelX, int* w
     return true;
 }
 
+bool gamepadAdapterPointerOwned()
+{
+    if (gCtx == nullptr) {
+        return false;
+    }
+    fgp_pointer pointer;
+    memset(&pointer, 0, sizeof(pointer));
+    pointer.struct_size = sizeof(pointer);
+    fgp_get_pointer(gCtx, &pointer);
+    return pointer.owned != 0;
+}
+
 bool gamepadAdapterPointerPosition(int* x, int* y)
 {
     if (gCtx == nullptr) {

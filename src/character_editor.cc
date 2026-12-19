@@ -52,6 +52,7 @@
 #include "trait.h"
 #include "trait_defs.h"
 #include "window_manager.h"
+#include "gamepad/gamepad_adapter.h"
 #include "word_wrap.h"
 #include "worldmap.h"
 
@@ -825,6 +826,8 @@ static int gCharacterEditorTempTraitCount;
 
 // 0x570A00 optrt_count
 static int gPerkDialogOptionCount;
+static int gPerkDialogInputCount; // rows of the list perkDialogHandleInput is running (0 outside it)
+static bool gPerkDialogSelectOnly; // gamepad: the next click on the list only selects
 
 // 0x570A04 temp_trait
 static Trait gCharacterEditorTempTraits[3];
@@ -867,6 +870,7 @@ static std::vector<TownReputationEntry> gCustomTownReputationEntries;
 // 0x431DF8 editor_design
 int characterEditorShow(bool isCreationMode)
 {
+    GamepadScreenScope _gps(isCreationMode ? "editor" : "editorplay");
     ScopedGameMode gm(!isCreationMode ? GameMode::kEditor : GameMode::kNone);
 
     char* messageListItemText;
@@ -1016,6 +1020,29 @@ int characterEditorShow(bool isCreationMode)
         } else if ((gCharacterEditorIsCreationMode && (keyCode == 501 || keyCode == KEY_UPPERCASE_O || keyCode == KEY_LOWERCASE_O))
             || (!gCharacterEditorIsCreationMode && (keyCode == 501 || keyCode == KEY_UPPERCASE_P || keyCode == KEY_LOWERCASE_P))) {
             characterEditorShowOptions();
+            windowRefresh(gCharacterEditorWindow);
+        } else if (keyCode == kGamepadEditorToggleKey) {
+            // Gamepad: A on a skill or trait row (the row is selected by focus).
+            if (gCharacterEditorIsCreationMode) {
+                if (characterEditorSelectedItem >= EDITOR_FIRST_SKILL && characterEditorSelectedItem <= EDITOR_LAST_SKILL) {
+                    characterEditorToggleTaggedSkill(static_cast<Skill>(characterEditorSelectedItem - EDITOR_FIRST_SKILL));
+                } else if (characterEditorSelectedItem >= EDITOR_FIRST_TRAIT && characterEditorSelectedItem <= EDITOR_LAST_TRAIT) {
+                    characterEditorToggleOptionalTrait(static_cast<Trait>(characterEditorSelectedItem - EDITOR_FIRST_TRAIT));
+                }
+            }
+            windowRefresh(gCharacterEditorWindow);
+        } else if (keyCode == kGamepadEditorFolderPrevKey || keyCode == kGamepadEditorFolderNextKey) {
+            // Gamepad: the folder tabs (Perks, Karma, Kills) as one adjuster.
+            if (!gCharacterEditorIsCreationMode) {
+                int folder = characterEditorWindowSelectedFolder + (keyCode == kGamepadEditorFolderNextKey ? 1 : -1);
+                if (folder >= EDITOR_FOLDER_PERKS && folder <= EDITOR_FOLDER_KILLS) {
+                    characterEditorWindowSelectedFolder = static_cast<EditorFolder>(folder);
+                    characterEditorSelectedItem = folder == EDITOR_FOLDER_PERKS ? EDITOR_PERKS : (folder == EDITOR_FOLDER_KARMA ? EDITOR_KARMA : EDITOR_KILLS);
+                    soundPlayFile("ib3p1xx1");
+                    characterEditorDrawFolders();
+                    characterEditorDrawCard();
+                }
+            }
             windowRefresh(gCharacterEditorWindow);
         } else if (keyCode >= 525 && keyCode < 535) {
             characterEditorHandleInfoButtonPressed(keyCode);
@@ -3230,6 +3257,7 @@ static int characterEditorEditName()
 // 0x436FEC AgeWindow
 static int characterEditorEditAge()
 {
+    GamepadScreenScope _gps("editorage");
     int win;
     unsigned char* windowBuf;
     int windowWidth;
@@ -3475,6 +3503,7 @@ static int characterEditorEditAge()
 // 0x437664 SexWindow
 static void characterEditorEditGender()
 {
+    GamepadScreenScope _gps("editorsex");
     char* text;
 
     int windowWidth = _editorFrmImages[EDITOR_GRAPHIC_CHARWIN].getWidth();
@@ -3695,6 +3724,7 @@ static void characterEditorAdjustPrimaryStat(int eventCode)
 // 0x437C08 OptionWindow
 static int characterEditorShowOptions()
 {
+    GamepadScreenScope _gps("editoropts");
     int width = _editorFrmImages[43].getWidth();
     int height = _editorFrmImages[43].getHeight();
 
@@ -5069,6 +5099,16 @@ static void characterEditorHandleInfoButtonPressed(int eventCode)
     characterEditorDrawCard();
 }
 
+// A refused skill change: the original's dialog for the mouse; with the pad in charge only the
+// error sound (already played) and the caller's declared-edge bump, no dialog to dismiss.
+static int characterEditorShowRefusal(const char* title, const char** body, int count, int x, int y, Color titleColor, const char* buttonText, Color buttonColor, DialogBoxOptions flags)
+{
+    if (gamepadAdapterPointerOwned()) {
+        return 0;
+    }
+    return showDialogBox(title, body, count, x, y, titleColor, buttonText, buttonColor, flags);
+}
+
 // 0x43B230 SliderBtn
 static void characterEditorHandleAdjustSkillButtonPressed(int keyCode)
 {
@@ -5132,7 +5172,7 @@ static void characterEditorHandleAdjustSkillButtonPressed(int keyCode)
                         stringCopy(body1, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 132));
                         // Unable to increment it.
                         stringCopy(body2, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 133));
-                        showDialogBox(title, body, 2, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
+                        characterEditorShowRefusal(title, body, 2, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
                         rc = -1;
                     }
                 } else {
@@ -5140,7 +5180,7 @@ static void characterEditorHandleAdjustSkillButtonPressed(int keyCode)
 
                     // Not enough skill points available.
                     stringCopy(title, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 136));
-                    showDialogBox(title, nullptr, 0, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
+                    characterEditorShowRefusal(title, nullptr, 0, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
                     rc = -1;
                 }
             } else if (keyCode == 523) {
@@ -5165,7 +5205,7 @@ static void characterEditorHandleAdjustSkillButtonPressed(int keyCode)
                     stringCopy(body1, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 134));
                     // Unable to decrement it.
                     stringCopy(body2, getmsg(&gCharacterEditorMessageList, &gCharacterEditorMessageListItem, 135));
-                    showDialogBox(title, body, 2, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
+                    characterEditorShowRefusal(title, body, 2, 192, 126, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
                     rc = -1;
                 }
             }
@@ -5961,6 +6001,7 @@ static void perkDialogRefreshPerks()
 // 0x43C4F0 perks_dialog
 static int perkDialogShow()
 {
+    GamepadScreenScope _gps("perk");
     perkDialogFakePerks = sfallPerksGetSelectablePerks();
     gPerkDialogTopLine = 0;
     gPerkDialogCurrentLine = 0;
@@ -6171,6 +6212,8 @@ static int perkDialogShow()
 static int perkDialogHandleInput(int count, void (*refreshProc)())
 {
     fontSetCurrent(101);
+    gPerkDialogInputCount = count;
+    gPerkDialogSelectOnly = false;
 
     int v3 = count - 11;
 
@@ -6202,14 +6245,19 @@ static int perkDialogHandleInput(int count, void (*refreshProc)())
                 gPerkDialogCurrentLine = 0;
             }
 
-            if (gPerkDialogCurrentLine == gPerkDialogPreviousCurrentLine) {
+            // A click the gamepad layer marked select-only never takes the perk (a second click
+            // on the selected row does for the mouse).
+            if (gPerkDialogCurrentLine == gPerkDialogPreviousCurrentLine && !gPerkDialogSelectOnly) {
                 soundPlayFile("ib1p1xx1");
                 rc = 1;
             }
+            gPerkDialogSelectOnly = false;
             gPerkDialogPreviousCurrentLine = gPerkDialogCurrentLine;
             refreshProc();
         } else if (keyCode == 502 || keyCode == KEY_ESCAPE || _game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
             rc = 2;
+        } else if (keyCode == kGamepadPerkSelectOnlyKey) {
+            gPerkDialogSelectOnly = true;
         } else {
             switch (keyCode) {
             case KEY_ARROW_UP:
@@ -6431,6 +6479,7 @@ static int perkDialogHandleInput(int count, void (*refreshProc)())
         scheduler.finishUpdate();
     }
 
+    gPerkDialogInputCount = 0;
     return rc;
 }
 
@@ -7589,6 +7638,63 @@ static void customTownReputationInit()
 static void customTownReputationFree()
 {
     gCustomTownReputationEntries.clear();
+}
+
+// ---- gamepad queries (focus graph value/count/identity queries; see gamepad_queries.cc) ----
+
+bool characterEditorQueryInt(const char* name, int arg, int* out)
+{
+    if (strcmp(name, "editor.special") == 0) {
+        if (gDude == nullptr || arg < 0 || arg >= PRIMARY_STAT_COUNT) return false;
+        *out = critterGetStat(gDude, static_cast<Stat>(STAT_STRENGTH + arg));
+        return true;
+    }
+    if (strcmp(name, "editor.skill") == 0) {
+        if (gDude == nullptr || arg < 0 || arg >= SKILL_COUNT) return false;
+        *out = skillGetValue(gDude, static_cast<Skill>(arg));
+        return true;
+    }
+    if (strcmp(name, "editor.skill_rows_adj") == 0 || strcmp(name, "editor.skill_rows_info") == 0) {
+        // Play mode: skill rows adjust while points are unspent or this visit changed any.
+        bool adjustable = !gCharacterEditorIsCreationMode && gCharacterEditorWindow != -1
+            && (pcGetStat(PC_STAT_UNSPENT_SKILL_POINTS) > 0
+                || pcGetStat(PC_STAT_UNSPENT_SKILL_POINTS) != gCharacterEditorUnspentSkillPointsBackup);
+        bool wantAdjustable = strcmp(name, "editor.skill_rows_adj") == 0;
+        *out = (adjustable == wantAdjustable) ? SKILL_COUNT : 0;
+        return true;
+    }
+    if (strcmp(name, "editor.age") == 0 || strcmp(name, "editor.sex") == 0) {
+        if (gDude == nullptr) return false;
+        *out = critterGetStat(gDude, strcmp(name, "editor.age") == 0 ? STAT_AGE : STAT_GENDER);
+        return true;
+    }
+    if (strcmp(name, "editor.skill_points") == 0) {
+        *out = pcGetStat(PC_STAT_UNSPENT_SKILL_POINTS);
+        return true;
+    }
+    if (strcmp(name, "editor.folder") == 0) {
+        *out = characterEditorWindowSelectedFolder;
+        return true;
+    }
+    if (strcmp(name, "editor.folder_rows") == 0) {
+        int rows = gCharacterEditorFolderViewCurrentLine - gCharacterEditorFolderViewTopLine;
+        if (rows > gCharacterEditorFolderViewMaxLines) rows = gCharacterEditorFolderViewMaxLines;
+        *out = rows > 0 ? rows : 0;
+        return true;
+    }
+    if (strcmp(name, "editor.folder_row_id") == 0) {
+        *out = gCharacterEditorFolderViewTopLine + arg + 1;
+        return true;
+    }
+    if (strcmp(name, "perk.rows") == 0) {
+        *out = gPerkDialogInputCount > 11 ? 11 : gPerkDialogInputCount;
+        return true;
+    }
+    if (strcmp(name, "perk.row_id") == 0) {
+        *out = gPerkDialogTopLine + arg + 1;
+        return true;
+    }
+    return false;
 }
 
 } // namespace fallout

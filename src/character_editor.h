@@ -19,6 +19,15 @@ enum PerkCarryOverMode {
     PERK_CARRY_OVER_MODE_SFALL = 2,
 };
 
+// Engine key codes sent by the gamepad focus graphs (data/screens/*/chareditor*.json, perk.json).
+constexpr int kGamepadEditorToggleKey = 18000; // toggle the selected tag skill or trait
+constexpr int kGamepadPerkSelectOnlyKey = 18001; // the next click in the perk list only selects
+constexpr int kGamepadEditorFolderPrevKey = 18002; // character screen in play: previous folder tab
+constexpr int kGamepadEditorFolderNextKey = 18003; // next folder tab
+
+// Focus-graph queries "editor.*" and "perk.*" (value, row count, row identity); false = unknown.
+bool characterEditorQueryInt(const char* name, int arg, int* out);
+
 int characterEditorShow(bool isCreationMode);
 void characterEditorInit();
 bool _isdoschar(int ch);

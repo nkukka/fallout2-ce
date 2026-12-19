@@ -52,6 +52,8 @@ uint32_t gamepadAdapterApiVersion();
 // True while the library hid the engine cursor (set_engine_cursor): the pointer still moves and
 // clicks, only its drawing (mouse.cc) and the map's hex cursor (game_mouse.cc) are suppressed.
 bool gamepadAdapterCursorSuppressed();
+// The pad owns the pointer right now (the click in flight is a gamepad one).
+bool gamepadAdapterPointerOwned();
 
 #else
 
@@ -71,6 +73,7 @@ inline void gamepadAdapterScreenEnter(const char*) {}
 inline void gamepadAdapterScreenLeave(const char*) {}
 inline uint32_t gamepadAdapterApiVersion() { return 0; }
 inline bool gamepadAdapterCursorSuppressed() { return false; }
+inline bool gamepadAdapterPointerOwned() { return false; }
 
 #endif
 
