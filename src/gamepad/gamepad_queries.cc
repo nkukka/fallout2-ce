@@ -28,6 +28,7 @@
 #include "../inventory.h"
 #include "../kb.h"
 #include "../map.h"
+#include "../proto.h"
 #include "../mouse.h"
 #include "../svga.h"
 #include "gamepad_ui.h"
@@ -437,6 +438,17 @@ int gamepadQueryInt(void*, const char* name, int32_t arg, int32_t* out)
     }
     if (strcmp(name, "inv.pid") == 0) {
         *out = inventoryGamepadItemPid(arg);
+        return 1;
+    }
+    if (strcmp(name, "inv.is_armor") == 0) {
+        // V01b: 1 when pid `arg` is an armour item (the inventory's X drags it onto the Armor
+        // slot), else 0.
+        Proto* proto = nullptr;
+        ProtoId pid(arg);
+        *out = arg > 0 && pid.objectType() == OBJ_TYPE_ITEM && protoGetProto(pid, &proto) != -1
+                && proto != nullptr && proto->item.type == ITEM_TYPE_ARMOR
+            ? 1
+            : 0;
         return 1;
     }
     if (strcmp(name, "inv.cursor") == 0) {
