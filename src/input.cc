@@ -11,6 +11,7 @@
 #include "draw.h"
 #include "game.h"
 #include "game_speed.h"
+#include "gamepad/gamepad_adapter.h"
 #include "kb.h"
 #include "memory.h"
 #include "mouse.h"
@@ -1097,6 +1098,7 @@ void _GNW95_process_message()
     }
 
     touch_process_gesture();
+    gamepadAdapterTick();
 
     if (gProgramIsActive && !keyboardIsDisabled()) {
         // NOTE: Uninline
