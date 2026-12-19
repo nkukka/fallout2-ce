@@ -337,6 +337,7 @@ static int _anim_move_on_stairs(Object* obj, int tile, MapElevation elevation, A
 static int _check_for_falling(Object* obj, AnimationType anim, int a3);
 static void _object_move(int index);
 static void _object_straight_move(int index);
+static int dudeRegisterMove(int tile, int actionPoints, bool run);
 static int _anim_animate(Object* obj, AnimationType anim, int animationSequenceIndex, int flags);
 static void _object_anim_compact();
 static int actionRotate(Object* obj, int delta, int animationSequenceIndex);
@@ -3181,6 +3182,12 @@ int _check_move(int* actionPointsPtr)
         return -1;
     }
 
+    return dudeCheckMoveToTile(tile, actionPointsPtr);
+}
+
+// _check_move for a given tile instead of the one under the mouse.
+int dudeCheckMoveToTile(int tile, int* actionPointsPtr)
+{
     if (isInCombat()) {
         if (*actionPointsPtr != -1) {
             if (dudeMoveGetReservedActionPoints() != -1) {
@@ -3229,11 +3236,7 @@ int _dude_move(int actionPoints)
 
     lastDestination = tile;
 
-    reg_anim_begin(ANIMATION_REQUEST_RESERVED);
-
-    animationRegisterMoveToTile(gDude, tile, gDude->elevation, actionPoints, 0);
-
-    return reg_anim_end();
+    return dudeRegisterMove(tile, actionPoints, false);
 }
 
 // 0x41810C
@@ -3242,6 +3245,18 @@ int _dude_run(int actionPoints)
     int tile = _check_move(&actionPoints);
     if (tile == -1) {
         return -1;
+    }
+
+    return dudeRegisterMove(tile, actionPoints, true);
+}
+
+// The second half of _dude_move / _dude_run: register the walk or run to a checked tile.
+static int dudeRegisterMove(int tile, int actionPoints, bool run)
+{
+    if (!run) {
+        reg_anim_begin(ANIMATION_REQUEST_RESERVED);
+        animationRegisterMoveToTile(gDude, tile, gDude->elevation, actionPoints, 0);
+        return reg_anim_end();
     }
 
     if (!settings.qol.walk_when_sneaking && !perkGetRank(gDude, PERK_SILENT_RUNNING)) {
@@ -3253,6 +3268,59 @@ int _dude_run(int actionPoints)
     animationRegisterRunToTile(gDude, tile, gDude->elevation, actionPoints, 0);
 
     return reg_anim_end();
+}
+
+// A move click on `tile` (the _dude_move / _dude_run path) without the mouse and without the
+// click-twice-to-run rule: the caller picks walk or run. Used by the gamepad adapter.
+int dudeMoveToTile(int tile, bool run)
+{
+    int actionPoints = isInCombat() ? _combat_free_move + gDude->data.critter.combat.ap : -1;
+    tile = dudeCheckMoveToTile(tile, &actionPoints);
+    if (tile == -1) {
+        return -1;
+    }
+
+    return dudeRegisterMove(tile, actionPoints, run);
+}
+
+// Ends `obj`'s path move when it enters the next tile, instead of cutting it off where it
+// stands as reg_anim_clear does. A move that has not started its first step is cleared.
+// Returns 1 if a move was shortened, 0 if one was cleared, -1 if `obj` was not moving.
+int animationStopAtNextTile(Object* obj)
+{
+    for (int index = 0; index < gAnimationCurrentSad; index++) {
+        AnimationSad* sad = &(gAnimationSads[index]);
+        if (sad->obj != obj || sad->step == ANIM_COMPLETE || sad->length <= 0 || (sad->flags & ANIM_SAD_STRAIGHT) != 0) {
+            continue;
+        }
+
+        if (sad->step >= 0) {
+            if (sad->step + 1 < sad->length) {
+                sad->length = sad->step + 1;
+            }
+            return 1;
+        }
+    }
+
+    return reg_anim_clear(obj) == 0 ? 0 : -1;
+}
+
+// The path move `obj` is making: tiles entered so far and the path length. Returns false when
+// it is not making one.
+bool animationGetMoveProgress(Object* obj, int* stepsTaken, int* pathLength)
+{
+    for (int index = 0; index < gAnimationCurrentSad; index++) {
+        AnimationSad* sad = &(gAnimationSads[index]);
+        if (sad->obj != obj || sad->step == ANIM_COMPLETE || sad->length <= 0 || (sad->flags & ANIM_SAD_STRAIGHT) != 0) {
+            continue;
+        }
+
+        *stepsTaken = sad->step >= 0 ? sad->step : 0;
+        *pathLength = sad->length;
+        return true;
+    }
+
+    return false;
 }
 
 // 0x418168

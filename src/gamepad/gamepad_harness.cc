@@ -28,13 +28,16 @@
 #include <unistd.h>
 #endif
 
+#include "../animation.h"
 #include "../critter.h"
 #include "../debug.h"
 #include "../game.h"
 #include "../game_mouse.h"
 #include "../map.h"
+#include "../map_edge.h"
 #include "../mouse.h"
 #include "../object.h"
+#include "../settings.h"
 #include "../svga.h"
 #include "../win32.h"
 #include "gamepad_ui.h"
@@ -280,11 +283,32 @@ int gamepadDumpHostJson(void*, char** json)
 
     appendf(&s, "  \"map\": %d,\n  \"elevation\": %d,\n", static_cast<int>(mapGetCurrentMap()), static_cast<int>(gElevation));
     if (gDude != nullptr) {
-        appendf(&s, "  \"player\": {\"tile\": %d, \"hp\": %d, \"ap\": %d}\n", gDude->tile,
+        appendf(&s, "  \"player\": {\"tile\": %d, \"hp\": %d, \"ap\": %d},\n", gDude->tile,
             critterGetHitPoints(gDude), gDude->data.critter.combat.ap);
     } else {
-        s.append("  \"player\": null\n");
+        s.append("  \"player\": null,\n");
     }
+
+    // Walk primitives (W01): move progress, settings that change the move path, counters.
+    const GamepadWalkStats& walk = gamepadWalkStats();
+    int steps = 0;
+    int length = 0;
+    const bool moving = gDude != nullptr && animationGetMoveProgress(gDude, &steps, &length);
+    appendf(&s, "  \"walk\": {\"moving\": %s, \"steps_taken\": %d, \"path_length\": %d, ", moving ? "true" : "false",
+        moving ? steps : -1, moving ? length : -1);
+    appendf(&s, "\"pref_running\": %s, \"interrupt_walk\": %s, \"walk_when_sneaking\": %s, ",
+        settings.preferences.running ? "true" : "false", settings.system.interrupt_walk ? "true" : "false",
+        settings.qol.walk_when_sneaking ? "true" : "false");
+    appendf(&s, "\"map_edges\": {\"loaded\": %s, \"enabled\": %s, \"zone\": %s}, ", mapEdgeIsLoaded() ? "true" : "false",
+        mapEdgeIsEnabled() ? "true" : "false", mapEdgeZoneIsSelected() ? "true" : "false");
+    appendf(&s, "\"player_in_scroll_bounds\": %s, ", gDude != nullptr && gamepadTileInScrollBounds(gDude->tile) ? "true" : "false");
+    appendf(&s, "\"moves\": %d, \"last_move\": {\"from\": %d, \"to\": %d, \"result\": %d}, ", walk.moves,
+        walk.lastMoveFrom, walk.lastMoveTile, walk.lastMoveResult);
+    appendf(&s, "\"stops\": %d, \"last_stop\": {\"from\": %d, \"result\": %d}, ", walk.stops, walk.lastStopFrom,
+        walk.lastStopResult);
+    appendf(&s, "\"path_queries\": %d, \"path_us\": {\"last\": %u, \"max\": %u, \"mean\": %.1f}}\n",
+        walk.pathQueries, walk.lastPathUs, walk.maxPathUs,
+        walk.pathQueries > 0 ? static_cast<double>(walk.totalPathUs) / walk.pathQueries : 0.0);
     s.append("}\n");
 
     char* out = static_cast<char*>(malloc(s.size() + 1));

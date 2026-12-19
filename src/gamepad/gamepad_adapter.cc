@@ -144,6 +144,9 @@ void gamepadAdapterInit()
     host.dump_host_json = gamepadDumpHostJson;
     host.request_exit = gamepadRequestExit;
     host.intercept_actions = gamepadInterceptActions;
+    host.query_tile = gamepadQueryTile;
+    host.screen_to_tile = gamepadScreenToTile;
+    host.query_path = gamepadQueryPath;
 
     fgp_init init;
     fgp_init_defaults(&init);

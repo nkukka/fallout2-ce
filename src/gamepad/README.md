@@ -68,3 +68,14 @@ ctrl_q f1..f12`. Named queries: `saves.exist`.
 Unfocused input: `inject_key` uses `enqueueInputEvent` and the pointer goes through hook 9; both
 were verified with X focus held away from the game window inside Xephyr (host JSON
 `"focused": false`).
+
+## Walk primitives (W01)
+
+`gamepad_walk.cc`: `FGP_CMD_MOVE_TO_TILE` / `FGP_CMD_STOP_MOVE` (in `gamepadPerform`), `query_tile`
+(centre = `tileToScreenXY` + (16, 8), `walkable` = no `_obj_blocking_at`, `in_scroll_bounds` = EDG
+zone when loaded, else the legacy border and scroll blockers), `screen_to_tile`, `query_path`
+(`_make_path` with requireEmptyDest, as the hex cursor; `ap_cost` as the cursor's number) and the
+player fields of `get_state`. Engine accessors in `animation.cc`: `dudeMoveToTile(tile, run)` (the
+move-click path without the mouse), `animationStopAtNextTile(obj)`, `animationGetMoveProgress()`.
+Host JSON `walk` adds move progress, the settings that change moves, counters and path query
+timings. Findings: library `docs/plan/spikes/W01.md`.

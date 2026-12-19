@@ -283,7 +283,7 @@ void gamepadGetState(void*, fgp_host_state* out)
         ? 1
         : 0;
 
-    // World fields (player tile/position/flags, AP, camera) stay at the library's -1 until B2.
+    gamepadWalkFillState(out);
 }
 
 int32_t gamepadResolveKey(void*, const char* name)
@@ -345,6 +345,9 @@ int gamepadPerform(void*, const fgp_command* cmd)
         }
         enqueueInputEvent(kActions[cmd->arg].key);
         return 1;
+    case FGP_CMD_MOVE_TO_TILE:
+    case FGP_CMD_STOP_MOVE:
+        return gamepadWalkPerform(cmd);
     default:
         // World commands arrive with their tasks (B2+).
         debugPrint("[fgp] command type %d not supported yet\n", cmd->type);

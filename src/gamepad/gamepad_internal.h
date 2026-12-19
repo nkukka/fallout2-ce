@@ -33,6 +33,30 @@ int gamepadQueryInt(void* u, const char* name, int32_t arg, int32_t* out);
 // Bit of the adapter's own "text_input" condition (set between begin/endTextInput).
 void gamepadSetTextInputActive(bool active);
 
+// ---- gamepad_walk.cc: walk primitives (W01) ----
+struct GamepadWalkStats {
+    int moves = 0;
+    int lastMoveTile = -1;
+    int lastMoveFrom = -1;
+    int lastMoveResult = 0; // dudeMoveToTile: 0 registered, -1 refused
+    int stops = 0;
+    int lastStopFrom = -1;
+    int lastStopResult = 0; // animationStopAtNextTile: 1 shortened, 0 cleared, -1 not moving
+    int pathQueries = 0;
+    uint32_t lastPathUs = 0;
+    uint32_t maxPathUs = 0;
+    uint64_t totalPathUs = 0;
+};
+const GamepadWalkStats& gamepadWalkStats();
+// Player tile, hot point, flags, AP and camera tile; leaves the -1 defaults off the hex map.
+void gamepadWalkFillState(fgp_host_state* out);
+// FGP_CMD_MOVE_TO_TILE and FGP_CMD_STOP_MOVE.
+int gamepadWalkPerform(const fgp_command* cmd);
+int gamepadQueryTile(void* u, int32_t tile, fgp_tile_info* out);
+int32_t gamepadScreenToTile(void* u, int32_t x, int32_t y);
+int gamepadQueryPath(void* u, int32_t toTile, fgp_path* out);
+bool gamepadTileInScrollBounds(int tile);
+
 // ---- gamepad_harness.cc: log, files, frame capture, host JSON, exit ----
 void gamepadLog(void* u, int level, const char* msg);
 void gamepadFreeBuffer(void* u, void* p);
