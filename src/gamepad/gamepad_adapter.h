@@ -54,6 +54,9 @@ uint32_t gamepadAdapterApiVersion();
 bool gamepadAdapterCursorSuppressed();
 // The pad owns the pointer right now (the click in flight is a gamepad one).
 bool gamepadAdapterPointerOwned();
+// The map's hex cursor drew this AP text ("3", "X", "") on this tile (game_mouse.cc): the native
+// preview, reported in the host JSON ("hex_cursor") for the M02 combat destination checks.
+void gamepadAdapterNoteHexPreview(int tile, const char* apText);
 
 #else
 
@@ -74,6 +77,7 @@ inline void gamepadAdapterScreenLeave(const char*) {}
 inline uint32_t gamepadAdapterApiVersion() { return 0; }
 inline bool gamepadAdapterCursorSuppressed() { return false; }
 inline bool gamepadAdapterPointerOwned() { return false; }
+inline void gamepadAdapterNoteHexPreview(int, const char*) {}
 
 #endif
 

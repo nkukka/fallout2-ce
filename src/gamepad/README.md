@@ -65,7 +65,7 @@ the rest of `query_tile` and `screen_to_tile` are W01's, in `gamepad_walk.cc`).
 - Engine cursor (hook 19): `set_engine_cursor(0, …)` sets a suppression flag that
   `mouseGetCursorDrawBounds()` (no cursor drawn) and `gameMouseRefresh()` (hex cursor objects kept
   hidden) read. `mouseHideCursor` is not used: it makes `_mouse_info` return early, and pad clicks
-  would stop working. Host JSON: `world_active`, `cursor_suppressed`, `hex_cursor{tile,hidden}`.
+  would stop working. Host JSON: `world_active`, `cursor_suppressed`, `hex_cursor{tile,hidden,mode,preview_tile,preview,previews}`.
 
 Environment:
 
@@ -114,6 +114,15 @@ has no 33 ms rate limit and redraws the iso window once per command. Returns 1 w
 moved. `FGP_CMD_CENTER_ON` (arg = tile, -1 = the player) is `tileSetCenter(tile,
 TILE_SET_CENTER_REFRESH_WINDOW)` (EDG clamps instead of refusing, as on map load). Host JSON
 `camera`: centre tile, scroll/centre counters, the last request and how many steps it took.
+
+## Combat destination hex (M02)
+
+No new command: the library's destination places the pointer on the hex and calls
+`set_engine_cursor(1, FGP_CURSOR_MOVE)`, and A sends `FGP_CMD_MOVE_TO_TILE` at the
+`COMBAT_TURN` safe point (`dudeMoveToTile` applies the combat AP rules). For the harness,
+`game_mouse.cc` reports the AP text the hex cursor draws (`gamepadAdapterNoteHexPreview`: the
+tile and "3" / "X" / ""), shown in the host JSON as `hex_cursor.preview` and `preview_tile`, so a
+script can compare the AP a walk spends with the engine's own preview.
 
 ## Action wheel and shortcuts (Q01)
 

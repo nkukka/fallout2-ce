@@ -48,6 +48,11 @@
 
 namespace fallout {
 
+// The hex cursor's last AP preview (gamepadAdapterNoteHexPreview).
+static int gHexPreviewTile = -1;
+static char gHexPreviewText[8];
+static int gHexPreviews = 0;
+
 namespace {
 
     // ---- handles ----
@@ -1184,10 +1189,20 @@ void gamepadWorldHostJson(std::string* s)
         gCursorSuppressed ? "true" : "false");
     s->append(buf);
     if (gGameMouseHexCursor != nullptr) {
-        snprintf(buf, sizeof(buf), "  \"hex_cursor\": {\"tile\": %d, \"hidden\": %s},\n", gGameMouseHexCursor->tile,
-            (gGameMouseHexCursor->flags & OBJECT_HIDDEN) != 0 ? "true" : "false");
+        // preview: the AP text the hex cursor drew last and its tile (M02: the destination's AP
+        // check compares the spent AP with it).
+        snprintf(buf, sizeof(buf), "  \"hex_cursor\": {\"tile\": %d, \"hidden\": %s, \"mode\": %d, \"preview_tile\": %d, \"preview\": \"%s\", \"previews\": %d},\n",
+            gGameMouseHexCursor->tile, (gGameMouseHexCursor->flags & OBJECT_HIDDEN) != 0 ? "true" : "false",
+            static_cast<int>(gameMouseGetMode()), gHexPreviewTile, gHexPreviewText, gHexPreviews);
         s->append(buf);
     }
+}
+
+void gamepadAdapterNoteHexPreview(int tile, const char* apText)
+{
+    gHexPreviewTile = tile;
+    snprintf(gHexPreviewText, sizeof(gHexPreviewText), "%s", apText != nullptr ? apText : "");
+    gHexPreviews++;
 }
 
 } // namespace fallout

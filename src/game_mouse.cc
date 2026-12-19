@@ -951,6 +951,8 @@ void gameMouseRefresh()
             formattedActionPoints[0] = '\0';
         }
 
+        gamepadAdapterNoteHexPreview(gGameMouseHexCursor->tile, formattedActionPoints);
+
         if (gameMouseRenderActionPoints(formattedActionPoints, color) == 0) {
             Rect tmp;
             objectGetRect(gGameMouseHexCursor, &tmp);
