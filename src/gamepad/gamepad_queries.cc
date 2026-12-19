@@ -229,6 +229,28 @@ void gamepadRegisterConditions(fgp_ctx* ctx)
     }
 }
 
+uint32_t gamepadMapGeneration()
+{
+    const int map = static_cast<int>(mapGetCurrentMap());
+    const int elevation = static_cast<int>(gElevation);
+    if (map != gLastMap || elevation != gLastElevation) {
+        if (gLastMap != -2) {
+            gMapGeneration++;
+        }
+        gLastMap = map;
+        gLastElevation = elevation;
+    }
+    return gMapGeneration;
+}
+
+void gamepadNoteMapLoaded()
+{
+    // A load of the same map (loading a save made there) is a new set of objects too.
+    gamepadMapGeneration();
+    gMapGeneration++;
+    gamepadForgetHighlights();
+}
+
 void gamepadSetTextInputActive(bool active)
 {
     gTextInputActive = active;
@@ -257,19 +279,11 @@ void gamepadGetState(void*, fgp_host_state* out)
     mouseGetPosition(&x, &y);
     out->cursor_x = x;
     out->cursor_y = y;
-    out->cursor_hidden = cursorIsHidden() ? 1 : 0;
+    // Hidden by the engine, or only not drawn because the library asked (set_engine_cursor).
+    out->cursor_hidden = (cursorIsHidden() || gamepadAdapterCursorSuppressed()) ? 1 : 0;
     out->cursor_mode = cursorMode();
 
-    const int map = static_cast<int>(mapGetCurrentMap());
-    const int elevation = static_cast<int>(gElevation);
-    if (map != gLastMap || elevation != gLastElevation) {
-        if (gLastMap != -2) {
-            gMapGeneration++;
-        }
-        gLastMap = map;
-        gLastElevation = elevation;
-    }
-    out->map_generation = gMapGeneration;
+    out->map_generation = gamepadMapGeneration();
 
     const uint32_t hash = paletteHash();
     if (hash != gLastPaletteHash) {

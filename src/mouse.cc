@@ -311,7 +311,7 @@ SDL_Point mouseSampleCursorDrawPosition()
 
 SDL_Rect mouseGetCursorDrawBounds(SDL_Point position)
 {
-    if (!gMouseInitialized || gCursorIsHidden || _mouse_shape == nullptr) {
+    if (!gMouseInitialized || gCursorIsHidden || _mouse_shape == nullptr || gamepadAdapterCursorSuppressed()) {
         return {};
     }
 

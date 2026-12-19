@@ -22,6 +22,7 @@
 #include "game_mouse.h"
 #include "game_movie.h"
 #include "game_sound.h"
+#include "gamepad/gamepad_adapter.h"
 #include "input.h"
 #include "interface.h"
 #include "item.h"
@@ -1181,6 +1182,8 @@ err:
         scriptSoundStop(mapLoadSoundId);
         mapLoadSoundId = 0;
     }
+
+    gamepadAdapterMapChanged();
 
     return rc;
 }

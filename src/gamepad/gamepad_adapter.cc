@@ -147,6 +147,11 @@ void gamepadAdapterInit()
     host.query_tile = gamepadQueryTile;
     host.screen_to_tile = gamepadScreenToTile;
     host.query_path = gamepadQueryPath;
+    host.enum_objects = gamepadEnumObjects;
+    host.query_object = gamepadQueryObject;
+    host.query_target = gamepadQueryTarget;
+    host.set_object_highlight = gamepadSetObjectHighlight;
+    host.set_engine_cursor = gamepadSetEngineCursor;
 
     fgp_init init;
     fgp_init_defaults(&init);
@@ -311,6 +316,7 @@ void gamepadAdapterSafePoint(int phase)
 
 void gamepadAdapterMapChanged()
 {
+    gamepadNoteMapLoaded();
     if (gCtx != nullptr) {
         fgp_notify(gCtx, FGP_N_MAP_CHANGED, 0, nullptr);
     }

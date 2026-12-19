@@ -41,7 +41,31 @@ cmake --build build -j$(nproc)
 | 12-14 | `main.cc` game loop, `combat.cc` `_combat_input()`, `worldmap.cc` `wmWorldMapFunc()` | `gamepadAdapterSafePoint(kGamepadPhase*)` |
 
 Files: `gamepad_adapter.cc` (lifecycle, hooks), `gamepad_queries.cc` (host state, keys, hotkey
-actions, named queries), `gamepad_harness.cc` (log, files, capture, host JSON, exit).
+actions, named queries), `gamepad_harness.cc` (log, files, capture, host JSON, exit),
+`gamepad_world.cc` (world candidates, C01).
+
+## World candidates (C01)
+
+`gamepad_world.cc` implements `enum_objects`, `query_object`, `query_target`,
+`set_object_highlight`, `set_engine_cursor`, and `query_tile.occupant` (`gamepadTileOccupant`;
+the rest of `query_tile` and `screen_to_tile` are W01's, in `gamepad_walk.cc`).
+
+- Handles: adapter table entries for one object within one map generation (object address, id,
+  pid, elevation; the address is only compared). Object ids repeat on some maps, so the id alone
+  is not enough. `resolve()` looks the address up in the elevation's object list; a handle from an
+  older generation, or an object picked up or destroyed, resolves to nothing (`query_object` → 0).
+- `map_generation` bumps on map/elevation change and on every map load, a loaded save included
+  (hook 18: `map.cc` `mapLoad()` → `gamepadAdapterMapChanged`). Highlights are forgotten then.
+- Hot point: the first sample, spiralling out from the lower middle of the object's rect, that is
+  opaque and that the same hit test as `gameMouseGetObjectUnderCursor` gives back to this object.
+  Exit grids use their tile centre and are named "<grid name>: <destination map>".
+- Highlights use the engine's outline field (FOCUS: hostile / friendly / item colours, FAINT: the
+  paletted variants); the old outline is restored when cleared.
+- `query_tile.x/y` is the tile centre: `tileToScreenXY` + (16, 8) (+ iso window origin).
+- Engine cursor (hook 19): `set_engine_cursor(0, …)` sets a suppression flag that
+  `mouseGetCursorDrawBounds()` (no cursor drawn) and `gameMouseRefresh()` (hex cursor objects kept
+  hidden) read. `mouseHideCursor` is not used: it makes `_mouse_info` return early, and pad clicks
+  would stop working. Host JSON: `world_active`, `cursor_suppressed`, `hex_cursor{tile,hidden}`.
 
 Environment:
 

@@ -187,7 +187,7 @@ int gamepadQueryTile(void*, int32_t tile, fgp_tile_info* out)
     out->y = y;
     out->walkable = _obj_blocking_at(gDude, tile, gDude->elevation) == nullptr ? 1 : 0;
     out->in_scroll_bounds = gamepadTileInScrollBounds(tile) ? 1 : 0;
-    // occupant: object handles come with C01 (enum_objects / query_object).
+    out->occupant = gamepadTileOccupant(tile);
     return 1;
 }
 

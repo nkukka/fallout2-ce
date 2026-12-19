@@ -49,6 +49,9 @@ void gamepadAdapterScreenEnter(const char* tag);
 void gamepadAdapterScreenLeave(const char* tag);
 // FGP_API_VERSION of the linked library (0 when the layer is compiled out).
 uint32_t gamepadAdapterApiVersion();
+// True while the library hid the engine cursor (set_engine_cursor): the pointer still moves and
+// clicks, only its drawing (mouse.cc) and the map's hex cursor (game_mouse.cc) are suppressed.
+bool gamepadAdapterCursorSuppressed();
 
 #else
 
@@ -67,6 +70,7 @@ inline void gamepadAdapterMapChanged() {}
 inline void gamepadAdapterScreenEnter(const char*) {}
 inline void gamepadAdapterScreenLeave(const char*) {}
 inline uint32_t gamepadAdapterApiVersion() { return 0; }
+inline bool gamepadAdapterCursorSuppressed() { return false; }
 
 #endif
 

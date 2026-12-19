@@ -281,6 +281,7 @@ int gamepadDumpHostJson(void*, char** json)
     appendf(&s, "  \"cursor\": {\"x\": %d, \"y\": %d, \"hidden\": %s, \"game_mode\": %d},\n", cx, cy,
         cursorIsHidden() ? "true" : "false", static_cast<int>(gameMouseGetMode()));
 
+    gamepadWorldHostJson(&s);
     appendf(&s, "  \"map\": %d,\n  \"elevation\": %d,\n", static_cast<int>(mapGetCurrentMap()), static_cast<int>(gElevation));
     if (gDude != nullptr) {
         appendf(&s, "  \"player\": {\"tile\": %d, \"hp\": %d, \"ap\": %d},\n", gDude->tile,

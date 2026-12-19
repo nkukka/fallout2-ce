@@ -22,6 +22,7 @@
 #include "draw.h"
 #include "game.h"
 #include "game_sound.h"
+#include "gamepad/gamepad_adapter.h"
 #include "input.h"
 #include "interface.h"
 #include "item.h"
@@ -703,7 +704,12 @@ void gameMouseRefresh()
             gameMouseSetCursor(MOUSE_CURSOR_NONE);
         }
 
-        if ((gGameMouseHexCursor->flags & OBJECT_HIDDEN) != OBJECT_NONE) {
+        // The gamepad layer may hide the cursor (and so the hex cursor) while the pad owns input.
+        if (gamepadAdapterCursorSuppressed()) {
+            if ((gGameMouseHexCursor->flags & OBJECT_HIDDEN) == OBJECT_NONE) {
+                gameMouseObjectsHide();
+            }
+        } else if ((gGameMouseHexCursor->flags & OBJECT_HIDDEN) != OBJECT_NONE) {
             gameMouseObjectsShow();
         }
 

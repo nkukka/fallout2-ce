@@ -14,6 +14,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <string>
+
 #include <fallout_gamepad/fallout_gamepad.h>
 
 namespace fallout {
@@ -56,6 +58,21 @@ int gamepadQueryTile(void* u, int32_t tile, fgp_tile_info* out);
 int32_t gamepadScreenToTile(void* u, int32_t x, int32_t y);
 int gamepadQueryPath(void* u, int32_t toTile, fgp_path* out);
 bool gamepadTileInScrollBounds(int tile);
+// Map generation: bumped on map load (gamepadAdapterMapChanged), map or elevation change.
+uint32_t gamepadMapGeneration();
+void gamepadNoteMapLoaded();
+
+// ---- gamepad_world.cc: objects, highlight, engine cursor (C01) ----
+int gamepadEnumObjects(void* u, uint32_t filter, fgp_object* out, int cap);
+int gamepadQueryObject(void* u, fgp_handle h, fgp_object* out);
+int gamepadQueryTarget(void* u, fgp_handle h, fgp_target_info* out);
+void gamepadSetObjectHighlight(void* u, fgp_handle h, int32_t style);
+void gamepadForgetHighlights();
+void gamepadSetEngineCursor(void* u, int32_t visible, int32_t mode);
+// query_tile's occupant: the topmost candidate object on the tile (not the player), or 0.
+fgp_handle gamepadTileOccupant(int tile);
+// Host JSON lines for the world (world_active, cursor_suppressed, hex_cursor).
+void gamepadWorldHostJson(std::string* s);
 
 // ---- gamepad_harness.cc: log, files, frame capture, host JSON, exit ----
 void gamepadLog(void* u, int level, const char* msg);
