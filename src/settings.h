@@ -102,6 +102,9 @@ struct ScreenSettings {
     WindowMode windowed = WindowMode::Fullscreen;
     bool mouse_lock = false;
     int scale = 1;
+    // Keep running (audio, rendering, game loop) when the window loses focus.
+    // Input is still ignored while unfocused. Env F2CE_RUN_IN_BACKGROUND=1 forces it on.
+    bool run_in_background = false;
 };
 
 struct UISettings {

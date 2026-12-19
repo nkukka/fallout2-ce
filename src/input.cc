@@ -197,7 +197,7 @@ int inputGetInput()
 
     _GNW95_process_message();
 
-    if (!gProgramIsActive) {
+    if (!gameShouldRun()) {
         _GNW95_lost_focus();
     }
 
@@ -1084,7 +1084,9 @@ void _GNW95_process_message()
             case SDL_WINDOWEVENT_FOCUS_LOST:
                 gProgramIsActive = false;
                 mouseDeviceInitMode();
-                audioEnginePause();
+                if (!gameShouldRun()) {
+                    audioEnginePause();
+                }
                 break;
             }
             break;
@@ -1155,7 +1157,7 @@ static void _GNW95_process_key(KeyboardData* data)
 // 0x4C9EEC
 void _GNW95_lost_focus()
 {
-    while (!gProgramIsActive) {
+    while (!gameShouldRun()) {
         _GNW95_process_message();
 
         SDL_Delay(125);

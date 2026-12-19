@@ -7,6 +7,8 @@
 
 #include <SDL.h>
 
+#include "win32.h"
+
 namespace fallout {
 
 static constexpr int kAudioEngineTargetSampleRate = 44100;
@@ -45,8 +47,6 @@ struct AudioEngineSoundBuffer {
     AudioEngineSoundBuffer& operator=(const AudioEngineSoundBuffer&) = delete;
 };
 
-extern bool gProgramIsActive;
-
 static bool soundBufferIsValid(int soundBufferIndex);
 static void audioEngineMixin(void* userData, Uint8* stream, int length);
 
@@ -69,7 +69,7 @@ static void audioEngineMixin(void* userData, Uint8* stream, int length)
 {
     memset(stream, gAudioEngineSpec.silence, length);
 
-    if (!gProgramIsActive) {
+    if (!gameShouldRun()) {
         return;
     }
 

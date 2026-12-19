@@ -16,6 +16,11 @@ extern HANDLE GNW95_mutex;
 extern bool gProgramIsActive;
 #endif
 
+// True if the game should keep running: the window has focus, or
+// [screen] run_in_background / F2CE_RUN_IN_BACKGROUND=1 is set.
+// gProgramIsActive keeps meaning "window has focus" (used for input gating).
+bool gameShouldRun();
+
 #if __APPLE__
 const char* getMacOsBundleResourcesPath();
 #endif

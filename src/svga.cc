@@ -497,7 +497,7 @@ void _GNW95_zero_vid_mem()
 
 void screenClear(unsigned char color)
 {
-    if (!gProgramIsActive || gSdlSurface == nullptr) {
+    if (!gameShouldRun() || gSdlSurface == nullptr) {
         return;
     }
 

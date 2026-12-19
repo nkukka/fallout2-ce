@@ -21,6 +21,7 @@
 #else
 #include "main.h"
 #endif
+#include "settings.h"
 #include "svga.h"
 #include "window_manager.h"
 
@@ -37,6 +38,20 @@ namespace fallout {
 
 // 0x51E444 GNW95_isActive
 bool gProgramIsActive = false;
+
+bool gameShouldRun()
+{
+    if (gProgramIsActive) {
+        return true;
+    }
+
+    static const bool envForced = []() {
+        const char* value = getenv("F2CE_RUN_IN_BACKGROUND");
+        return value != nullptr && value[0] == '1';
+    }();
+
+    return envForced || settings.screen.run_in_background;
+}
 
 #if __APPLE__ && TARGET_OS_OSX
 static char gMacOsBundleResourcesPath[COMPAT_MAX_PATH];
