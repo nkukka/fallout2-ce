@@ -13,6 +13,7 @@
 #include <string.h>
 
 #include "../loadsave.h"
+#include "../pipboy.h"
 #include "../preferences.h"
 
 namespace fallout {
@@ -76,6 +77,25 @@ bool gamepadScreensQueryInt(const char* name, int32_t arg, int32_t* out)
         }
         *out = v;
         return true;
+    }
+    // Pip-Boy rows (S-pipboy): the graph's region lists ask for their row counts, see pipboyGamepadRows.
+    static const struct {
+        const char* name;
+        int kind;
+    } kPipboyRows[] = {
+        { "pipboy.qloc_rows", 0 },
+        { "pipboy.disk_rows", 1 },
+        { "pipboy.rows0", 2 },
+        { "pipboy.rows2", 3 },
+        { "pipboy.rows5", 4 },
+        { "pipboy.nav_rows", 5 },
+        { "pipboy.sublevel", 6 },
+    };
+    for (const auto& row : kPipboyRows) {
+        if (strcmp(name, row.name) == 0) {
+            *out = pipboyGamepadRows(row.kind);
+            return true;
+        }
     }
     return false;
 }

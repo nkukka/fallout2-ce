@@ -42,6 +42,7 @@ void pipboySetRestHealTime(int minutes);
 int pipboySave(File* stream);
 int pipboyLoad(File* stream);
 int pipboyGetWindow();
+int pipboyGamepadRows(int kind); // S-pipboy: row counts for the focus graph, see pipboy.cc
 bool pipboyIsResting();
 bool pipboyRestOptionMsgsSetBase(int baseMessageId);
 bool pipboyRestOptionSet(PipboyRestDuration restOption, int value);

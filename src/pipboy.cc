@@ -460,6 +460,9 @@ void handlePipboyPageNavigation(
 
 static int gPipboyPrevTab;
 
+// S-pipboy: opened with the Rest intent and the loop has not yet shown the alarm clock list.
+static bool gPipboyGamepadRestPending = false;
+
 // Nesting depth of `pipboyRest` (it calls itself for the heal options).
 static int pipboyRestDepth = 0;
 
@@ -543,6 +546,7 @@ int pipboyOpen(PipboyOpenIntent intent)
 
     ScopedGameMode gm(GameMode::kPipboy);
     windowRefresh(gPipboyWindow);
+    gPipboyGamepadRestPending = intent == PipboyOpenIntent::Rest; // S-pipboy: see pipboyGamepadRows
 
     touch_set_touchscreen_mode(true);
 
@@ -555,6 +559,7 @@ int pipboyOpen(PipboyOpenIntent intent)
         if (intent == PipboyOpenIntent::Rest) {
             keyCode = 504;
             intent = PipboyOpenIntent::Unspecified;
+            gPipboyGamepadRestPending = false;
         }
 
         mouseGetPositionInWindow(gPipboyWindow, &gPipboyMouseX, &gPipboyMouseY);
@@ -3020,6 +3025,52 @@ static void holodiskFree()
     }
 
     gHolodisksCount = 0;
+}
+
+// Gamepad (S-pipboy): which Pip-Boy rows and nav halves exist now. The library's focus graph asks
+// for them by name (src/gamepad/gamepad_screens.cc). A row is a hot-line button; the status page
+// shares each button between a quest location (left half) and a holodisk (right half).
+//   0 quest locations, 1 holodisks (status page), 2 rows from line 0 (automap levels),
+//   3 rows from line 2 (automap places, archives), 4 rows from line 5 (rest), 5 back/more halves,
+//   6 inside a section (a quest list, a holodisk text, an automap's levels).
+int pipboyGamepadRows(int kind)
+{
+    if (gPipboyGamepadRestPending && pipboyGetWindow() != -1) {
+        // The first poll comes before the loop builds the list: answer as the list will be.
+        return kind == 4 ? gPipboyRestOptionsCount : 0;
+    }
+
+    if (pipboyGetWindow() == -1 || gPipboyWindowButtonCount <= 0) {
+        // The nav halves exist on the status and automaps tabs even with no row.
+        if (kind == 6) {
+            return pipboyGetWindow() != -1 && gPipboyTab == 0 && (_stat_flag != 0 || _holo_flag != 0) ? 1 : 0;
+        }
+        return kind == 5 && pipboyGetWindow() != -1 && (gPipboyTab == 0 || gPipboyTab == 1) ? 1 : 0;
+    }
+
+    int created = gPipboyWindowButtonCount;
+    if (created > 22 - gPipboyWindowButtonStart) {
+        created = 22 - gPipboyWindowButtonStart;
+    }
+
+    bool statusMain = gPipboyTab == 0 && _stat_flag == 0 && _holo_flag == 0 && gPipboyWindowButtonStart == 2;
+    switch (kind) {
+    case 0:
+        return statusMain ? std::min(gPipboyWindowQuestsCurrentPageCount, created) : 0;
+    case 1:
+        return statusMain ? std::min(gPipboyWindowHolodisksCount, created) : 0;
+    case 2:
+        return gPipboyWindowButtonStart == 0 ? created : 0;
+    case 3:
+        return !statusMain && gPipboyWindowButtonStart == 2 ? created : 0;
+    case 4:
+        return gPipboyWindowButtonStart == 5 ? created : 0;
+    case 5:
+        return gPipboyTab == 0 || gPipboyTab == 1 ? 1 : 0;
+    case 6:
+        return (gPipboyTab == 0 && (_stat_flag != 0 || _holo_flag != 0)) || (gPipboyTab == 1 && main_sub_mode == 1) ? 1 : 0;
+    }
+    return 0;
 }
 
 } // namespace fallout
