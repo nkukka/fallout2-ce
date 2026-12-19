@@ -5107,6 +5107,42 @@ static int wmTabsScrollLimit()
     return std::max(0, wmGenData.tabsBackgroundFrmImage.getHeight() - (WM_TOWN_LIST_SLOT_HEIGHT * worldmapLayout.visibleSlots() + tabsArtworkPadding));
 }
 
+// Gamepad (S-skilldex): true when the button is one of the location list's rows and no known
+// place is listed on it (a row past the end of the list is an inert click).
+bool wmTownListRowIsEmpty(int buttonId)
+{
+    if (wmBkWin == -1) {
+        return false;
+    }
+    for (int index = 0; index < worldmapLayout.visibleSlots(); index++) {
+        if (wmTownMapSubButtonIds[index] == buttonId) {
+            return wmGenData.tabsOffsetY / WM_TOWN_LIST_SLOT_HEIGHT + index >= wmLabelCount;
+        }
+    }
+    return false;
+}
+
+// Gamepad (S-skilldex), harness only: makes every place a known one, so the location list has
+// enough rows to scroll.
+void wmMarkAllAreasKnown()
+{
+    for (City areaIdx = CITY_FIRST; areaIdx < wmMaxAreaNum; areaIdx++) {
+        wmAreaSetVisibleState(areaIdx, CITY_STATE_KNOWN, true);
+        wmAreaMarkVisitedState(areaIdx, VisitedState::Known);
+    }
+}
+
+// Gamepad (S-skilldex): the area id listed on the row whose button event code is eventCode, or -1.
+int wmTownListRowArea(int eventCode)
+{
+    int row = eventCode - townListButtonEvent;
+    if (wmBkWin == -1 || row < 0 || row >= worldmapLayout.visibleSlots()) {
+        return -1;
+    }
+    int label = wmGenData.tabsOffsetY / WM_TOWN_LIST_SLOT_HEIGHT + row;
+    return label < wmLabelCount ? wmLabelList[label] : -1;
+}
+
 // 0x4C219C wmInterfaceScrollTabsStart
 static void wmInterfaceScrollTabsStart(int delta)
 {

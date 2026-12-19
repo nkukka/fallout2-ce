@@ -376,6 +376,14 @@ static float elevatorAdvanceGauge(float position, float target, float step)
     return step < 0.0f ? std::max(position + step, target) : std::min(position + step, target);
 }
 
+// Gamepad (S-skilldex): the floor the panel was opened on (query elevator.current).
+static int gGamepadElevatorLevel = 0;
+
+int elevatorGamepadCurrentLevel()
+{
+    return gGamepadElevatorLevel;
+}
+
 // Presents elevator dialog for player to pick a desired level.
 //
 // 0x43EF5C elevator_select
@@ -447,6 +455,7 @@ int elevatorSelectLevel(int elevator, Map* mapPtr, int* elevationPtr, int* tileP
     }
 
     debugPrint("\n the start elev level %d\n", *elevationPtr);
+    gGamepadElevatorLevel = *elevationPtr;
 
     int gaugeSliceSize = (_elevatorFrmImages[ELEVATOR_FRM_GAUGE].getWidth() * _elevatorFrmImages[ELEVATOR_FRM_GAUGE].getHeight()) / 13;
     float gaugeUnitsPerLevel = 12.0f / (float)(gElevatorLevels[elevator] - 1);

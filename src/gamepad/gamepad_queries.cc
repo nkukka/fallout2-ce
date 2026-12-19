@@ -19,6 +19,7 @@
 #include "../critter.h"
 #include "../db.h"
 #include "../dbox.h"
+#include "../elevator.h"
 #include "../debug.h"
 #include "../game.h"
 #include "../game_mouse.h"
@@ -30,6 +31,7 @@
 #include "../map.h"
 #include "../proto.h"
 #include "../mouse.h"
+#include "../worldmap.h"
 #include "../svga.h"
 #include "gamepad_ui.h"
 
@@ -341,10 +343,41 @@ int32_t gamepadResolveKey(void*, const char* name)
     return -1;
 }
 
+// ---- S-skilldex: harness-only host action "worldmap" ----
+// Opens the world map from a map, the way an exit grid does (a map transition to the world map,
+// taken at the next main-loop pass). The screen tasks use it to reach the world map's location
+// list without a long walk to an exit grid; no binding names it.
+constexpr const char* kWorldmapActionName = "worldmap";
+constexpr const char* kWorldmapAllActionName = "worldmap_all"; // the same, every place known first
+constexpr int kWorldmapActionIndex = kActionCount;
+constexpr int kWorldmapAllActionIndex = kActionCount + 1;
+
+static bool gamepadWorldmapAction(int arg)
+{
+    if (arg != kWorldmapActionIndex && arg != kWorldmapAllActionIndex) {
+        return false;
+    }
+    if (arg == kWorldmapAllActionIndex) {
+        wmMarkAllAreasKnown();
+    }
+    MapTransition transition = {};
+    transition.map = static_cast<Map>(MAP_TRANSITION);
+    transition.tile = -1;
+    mapSetTransition(&transition);
+    return true;
+}
+// ---- end S-skilldex ----
+
 int32_t gamepadResolveAction(void*, const char* name)
 {
     if (name == nullptr) {
         return -1;
+    }
+    if (strcmp(name, kWorldmapActionName) == 0) {
+        return kWorldmapActionIndex;
+    }
+    if (strcmp(name, kWorldmapAllActionName) == 0) {
+        return kWorldmapAllActionIndex;
     }
     for (int i = 0; i < kActionCount; i++) {
         if (strcmp(kActions[i].name, name) == 0) {
@@ -370,6 +403,9 @@ int gamepadPerform(void*, const fgp_command* cmd)
     }
     switch (cmd->type) {
     case FGP_CMD_HOST_ACTION:
+        if (gamepadWorldmapAction(cmd->arg)) {
+            return 1;
+        }
         if (cmd->arg < 0 || cmd->arg >= kActionCount) {
             return 0;
         }
@@ -434,6 +470,14 @@ int gamepadQueryInt(void*, const char* name, int32_t arg, int32_t* out)
     // S-inventory block: inventory, item picker and quantity screens.
     if (strcmp(name, "counter.value") == 0) {
         *out = inventoryGamepadCounterValue();
+        return 1;
+    }
+    if (strcmp(name, "elevator.current") == 0) { // S-skilldex: the floor the panel opened on
+        *out = elevatorGamepadCurrentLevel();
+        return 1;
+    }
+    if (strcmp(name, "worldmap.row_area") == 0) { // S-skilldex: the location list's item identity
+        *out = wmTownListRowArea(arg);
         return 1;
     }
     if (strcmp(name, "inv.pid") == 0) {

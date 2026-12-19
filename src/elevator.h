@@ -33,6 +33,7 @@ typedef enum Elevator {
     ELEVATOR_COUNT,
 } Elevator;
 
+int elevatorGamepadCurrentLevel();
 int elevatorSelectLevel(int elevator, Map* mapPtr, int* elevationPtr, int* tilePtr);
 
 void elevatorsInit();

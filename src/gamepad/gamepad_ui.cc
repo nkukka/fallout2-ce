@@ -16,6 +16,7 @@
 #include "../interface.h"
 #include "../mainmenu.h"
 #include "../svga.h"
+#include "../worldmap.h"
 #include "../window_manager.h"
 
 namespace fallout {
@@ -67,6 +68,8 @@ uint32_t elementFlags(const Window* window, const Button* button)
         flags |= FGP_EL_RIGHT_CLICK;
     }
     if (window->hoveredButton == button) flags |= FGP_EL_HOVERED;
+    // S-skilldex: a world-map list row with no place on it is not a control.
+    if (wmTownListRowIsEmpty(button->id)) flags |= FGP_EL_DISABLED;
     return flags;
 }
 
