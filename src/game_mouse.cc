@@ -233,6 +233,10 @@ static unsigned char* gGameMouseHexCursorFrmData = nullptr;
 // 0x518D14 gmouse_3d_menu_available_actions
 static unsigned char gGameMouseActionMenuItemsLength = 0;
 
+// Size of one action menu icon (gamepad highlight rect, V01).
+static int gGamepadActionMenuItemWidth = 0;
+static int gGamepadActionMenuItemHeight = 0;
+
 // 0x518D18 gmouse_3d_menu_actions_start
 static unsigned char* _gmouse_3d_menu_actions_start = nullptr;
 
@@ -2095,6 +2099,8 @@ int gameMouseRenderActionMenuItems(int x, int y, const GameMouseActionMenuItem* 
     memcpy(gGameMouseActionMenuItems, menuItems, sizeof(*gGameMouseActionMenuItems) * menuItemsLength);
     gGameMouseActionMenuItemsLength = menuItemsLength;
     _gmouse_3d_menu_actions_start = menuItemFrmDest;
+    gGamepadActionMenuItemWidth = menuItemWidth;
+    gGamepadActionMenuItemHeight = menuItemHeight;
 
     Sound* sound = soundEffectLoad("iaccuxx1", nullptr);
     if (sound != nullptr) {
@@ -2105,6 +2111,22 @@ int gameMouseRenderActionMenuItems(int x, int y, const GameMouseActionMenuItem* 
 }
 
 // 0x44D630 gmouse_3d_highlight_menu_frame
+// Gamepad (V01): the highlighted icon of the last rendered action menu, relative to the menu
+// frame's top-left; the item count is the return value (0 = no menu rendered).
+int gameMouseGamepadActionMenuHighlight(int* x, int* y, int* width, int* height)
+{
+    if (_gmouse_3d_menu_actions_start == nullptr || gGameMouseActionMenuFrmData == nullptr
+        || gGameMouseActionMenuFrmWidth <= 0 || gGameMouseActionMenuItemsLength <= 0) {
+        return 0;
+    }
+    int offset = static_cast<int>(_gmouse_3d_menu_actions_start - gGameMouseActionMenuFrmData);
+    *x = offset % gGameMouseActionMenuFrmWidth;
+    *y = offset / gGameMouseActionMenuFrmWidth + gGameMouseActionMenuHighlightedItemIndex * gGamepadActionMenuItemHeight;
+    *width = gGamepadActionMenuItemWidth;
+    *height = gGamepadActionMenuItemHeight;
+    return gGameMouseActionMenuItemsLength;
+}
+
 int gameMouseHighlightActionMenuItemAtIndex(int menuItemIndex)
 {
     if (menuItemIndex < 0 || menuItemIndex >= gGameMouseActionMenuItemsLength) {

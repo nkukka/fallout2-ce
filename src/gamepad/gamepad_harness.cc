@@ -33,6 +33,7 @@
 #include "../debug.h"
 #include "../game.h"
 #include "../game_mouse.h"
+#include "../inventory.h"
 #include "../map.h"
 #include "../map_edge.h"
 #include "../mouse.h"
@@ -283,6 +284,7 @@ int gamepadDumpHostJson(void*, char** json)
         cursorIsHidden() ? "true" : "false", static_cast<int>(gameMouseGetMode()));
 
     gamepadWorldHostJson(&s);
+    inventoryGamepadHostJson(&s);
     appendf(&s, "  \"map\": %d,\n  \"elevation\": %d,\n", static_cast<int>(mapGetCurrentMap()), static_cast<int>(gElevation));
     if (gDude != nullptr) {
         appendf(&s, "  \"player\": {\"tile\": %d, \"hp\": %d, \"ap\": %d},\n", gDude->tile,

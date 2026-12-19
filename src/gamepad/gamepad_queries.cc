@@ -24,6 +24,7 @@
 #include "../game_mouse.h"
 #include "../game_movie.h"
 #include "../input.h"
+#include "../interface.h"
 #include "../inventory.h"
 #include "../kb.h"
 #include "../map.h"
@@ -152,6 +153,10 @@ namespace {
         // Out of combat: enter combat (a). In combat: end turn (Space). "End combat when no
         // hostiles remain" (UX §2.3) needs an engine check and comes with the combat tasks.
         { "combat_button", KEY_LOWERCASE_A },
+        // Host actions without a hotkey of their own (UX A#13, V01). Sneak is the skill hotkey
+        // (1); reload runs interfaceGamepadReload at the safe point (key 0 = not a key).
+        { "sneak", KEY_1 },
+        { "reload", 0 },
     };
 
     constexpr int kActionCount = static_cast<int>(sizeof(kActions) / sizeof(kActions[0]));
@@ -380,6 +385,9 @@ int gamepadPerform(void*, const fgp_command* cmd)
             }
             return 1;
         }
+        if (strcmp(kActions[cmd->arg].name, "reload") == 0) {
+            return interfaceGamepadReload() == 0 ? 1 : 0;
+        }
         if (strcmp(kActions[cmd->arg].name, "combat_button") == 0 && isInCombat()) {
             enqueueInputEvent(KEY_SPACE);
             return 1;
@@ -429,6 +437,34 @@ int gamepadQueryInt(void*, const char* name, int32_t arg, int32_t* out)
     }
     if (strcmp(name, "inv.pid") == 0) {
         *out = inventoryGamepadItemPid(arg);
+        return 1;
+    }
+    if (strcmp(name, "inv.cursor") == 0) {
+        // V01: 0 hand (drag), 1 arrow (look / click menu), others while a menu is up.
+        *out = inventoryGamepadCursor();
+        return 1;
+    }
+    if (strncmp(name, "actmenu.", 8) == 0) {
+        // V01: the inventory click menu (count of icons, highlighted icon rect); 0 / -1 when none.
+        int x = -1;
+        int y = -1;
+        int w = -1;
+        int h = -1;
+        int count = inventoryGamepadActionMenu(&x, &y, &w, &h);
+        const char* field = name + 8;
+        if (strcmp(field, "count") == 0) {
+            *out = count;
+        } else if (strcmp(field, "x") == 0) {
+            *out = count > 0 ? x : -1;
+        } else if (strcmp(field, "y") == 0) {
+            *out = count > 0 ? y : -1;
+        } else if (strcmp(field, "w") == 0) {
+            *out = count > 0 ? w : -1;
+        } else if (strcmp(field, "h") == 0) {
+            *out = count > 0 ? h : -1;
+        } else {
+            return 0;
+        }
         return 1;
     }
     if (strcmp(name, "inv.in_bag") == 0) {

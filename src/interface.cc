@@ -2281,6 +2281,52 @@ static int _intface_item_reload()
     return 0;
 }
 
+// Gamepad host action "reload" (V01): reload the active hand's weapon whatever its current mode,
+// with the reload's native AP cost in combat, and keep the mode (the item button's reload path,
+// _intface_use_item, also cycles to the next mode). 0 when something was loaded.
+int interfaceGamepadReload()
+{
+    if (gInterfaceBarWindow == -1 || !interfaceBarEnabled()) {
+        return -1;
+    }
+
+    InterfaceItemState* itemState = &(gInterfaceItemStates[gInterfaceCurrentHand]);
+    if (itemState->item == nullptr || !itemState->isWeapon || ammoGetCapacity(itemState->item) <= 0) {
+        return -1;
+    }
+
+    int actionPointsRequired = 0;
+    if (isInCombat()) {
+        HitMode hitMode = gInterfaceCurrentHand == HAND_LEFT
+            ? HIT_MODE_LEFT_WEAPON_RELOAD
+            : HIT_MODE_RIGHT_WEAPON_RELOAD;
+        actionPointsRequired = itemGetActionPointCost(gDude, hitMode, false);
+        if (actionPointsRequired > gDude->data.critter.combat.ap) {
+            return -1;
+        }
+    }
+
+    bool wasReloaded = false;
+    while (weaponAttemptReload(gDude, itemState->item) != -1) {
+        wasReloaded = true;
+    }
+    if (!wasReloaded) {
+        return -1;
+    }
+
+    if (isInCombat()) {
+        gDude->data.critter.combat.ap = std::max(0, gDude->data.critter.combat.ap - actionPointsRequired);
+        interfaceRenderActionPoints(gDude->data.critter.combat.ap, _combat_free_move);
+    }
+
+    interfaceUpdateItems(false, INTERFACE_ITEM_ACTION_DEFAULT, INTERFACE_ITEM_ACTION_DEFAULT);
+
+    const char* sfx = sfxBuildWeaponName(WeaponSoundEffect::Ready, itemState->item, HIT_MODE_RIGHT_WEAPON_PRIMARY, nullptr);
+    soundPlayFile(sfx);
+
+    return 0;
+}
+
 // internal helper for interfaceRenderCounter
 static void interfaceRenderCounterAnimationStep(unsigned char* src, unsigned char* dest, int delayMs, Rect* numbersRect, bool refreshMouse)
 {

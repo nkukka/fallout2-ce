@@ -530,6 +530,11 @@ static constexpr InterfaceFrmId kInventoryWindowCursorFrmIds[INVENTORY_WINDOW_CU
 // 0x519110 last_target
 static Object* _last_target = nullptr;
 
+// Gamepad (V01): the open click menu's position (inventoryWindowOpenContextMenu).
+static bool gGamepadActionMenuOpen = false;
+static int gGamepadActionMenuX = 0;
+static int gGamepadActionMenuY = 0;
+
 // 0x519114 act_use
 static const GameMouseActionMenuItem _act_use[4] = {
     GAME_MOUSE_ACTION_MENU_ITEM_LOOK,
@@ -4678,6 +4683,10 @@ static void inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
         cursorData->frmData, cursorData->frmData,
         nullptr, BUTTON_FLAG_TRANSPARENT);
     windowRefreshRect(gInventoryWindow, &rect);
+    // Gamepad (V01): where the menu is, for the highlighted icon's A badge.
+    gGamepadActionMenuOpen = true;
+    gGamepadActionMenuX = inventoryWindowX + rect.left;
+    gGamepadActionMenuY = inventoryWindowY + rect.top;
 
     int menuItemIndex = 0;
     int previousMouseY = y;
@@ -4708,6 +4717,7 @@ static void inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
     }
 
     buttonDestroy(btn);
+    gGamepadActionMenuOpen = false;
 
     Buffer2D dst { windowBuffer, windowWidth, windowHeight };
     FrmImage backgroundFrmImage;
@@ -6519,6 +6529,148 @@ int inventoryGamepadItemPid(int keyCode)
 int inventoryGamepadBagDepth()
 {
     return _curr_stack;
+}
+
+// The inventory window's cursor (InventoryWindowCursor: 0 hand, 1 arrow, ...), -1 when closed.
+int inventoryGamepadCursor()
+{
+    return _inven_is_initialized ? gInventoryCursor : -1;
+}
+
+// The inventory click menu's highlighted icon in screen coordinates; the item count, 0 when no
+// menu is open.
+int inventoryGamepadActionMenu(int* x, int* y, int* width, int* height)
+{
+    if (!gGamepadActionMenuOpen) {
+        return 0;
+    }
+    int count = gameMouseGamepadActionMenuHighlight(x, y, width, height);
+    *x += gGamepadActionMenuX;
+    *y += gGamepadActionMenuY;
+    return count;
+}
+
+static void gamepadJsonItem(std::string* out, const char* key, Object* item)
+{
+    char buf[160];
+    if (item == nullptr) {
+        snprintf(buf, sizeof(buf), "\"%s\": null", key);
+    } else {
+        int ammo = itemGetType(item) == ITEM_TYPE_WEAPON ? ammoGetQuantity(item) : -1;
+        snprintf(buf, sizeof(buf), "\"%s\": {\"pid\": %d, \"ammo\": %d}", key, item->pid, ammo);
+    }
+    out->append(buf);
+}
+
+// {"<pid>": quantity, ...} of the inventory's loose items (equipped ones skipped).
+static void gamepadJsonPidMap(std::string* out, Inventory* inventory)
+{
+    out->append("{");
+    bool first = true;
+    // One key per pid: sum stacks of the same pid.
+    for (int index = 0; index < inventory->length; index++) {
+        Object* item = inventory->items[index].item;
+        if ((item->flags & OBJECT_EQUIPPED) != 0) {
+            continue;
+        }
+        bool seen = false;
+        for (int prev = 0; prev < index; prev++) {
+            Object* other = inventory->items[prev].item;
+            if (other->pid == item->pid && (other->flags & OBJECT_EQUIPPED) == 0) {
+                seen = true;
+                break;
+            }
+        }
+        if (seen) {
+            continue;
+        }
+        int quantity = 0;
+        for (int next = index; next < inventory->length; next++) {
+            Object* other = inventory->items[next].item;
+            if (other->pid == item->pid && (other->flags & OBJECT_EQUIPPED) == 0) {
+                quantity += inventory->items[next].quantity;
+            }
+        }
+        char buf[48];
+        snprintf(buf, sizeof(buf), "%s\"%d\": %d", first ? "" : ", ", item->pid, quantity);
+        out->append(buf);
+        first = false;
+    }
+    out->append("}");
+}
+
+// Host JSON block "inv": where the player's items are (V01 live checks). While the inventory
+// window is open the equipped items live in its slot variables, not in the item list.
+void inventoryGamepadHostJson(std::string* out)
+{
+    if (gDude == nullptr) {
+        out->append("  \"inv\": null,\n");
+        return;
+    }
+    bool open = _inven_is_initialized && gInventoryWindow != -1 && _stack[0] == gDude;
+    Object* item1 = open ? gInventoryLeftHandItem : critterGetItem1(gDude);
+    Object* item2 = open ? gInventoryRightHandItem : critterGetItem2(gDude);
+    Object* armor = open ? gInventoryArmor : critterGetArmor(gDude);
+
+    char buf[160];
+    snprintf(buf, sizeof(buf), "  \"inv\": {\"open\": %s, \"cursor\": %d, \"bag_depth\": %d, \"active_hand\": %d, \"sneaking\": %s, ",
+        open ? "true" : "false", open ? gInventoryCursor : -1, open ? _curr_stack : 0, static_cast<int>(interfaceGetCurrentHand()),
+        dudeHasState(DUDE_STATE_SNEAKING) ? "true" : "false");
+    out->append(buf);
+    gamepadJsonItem(out, "item1", item1);
+    out->append(", ");
+    gamepadJsonItem(out, "item2", item2);
+    out->append(", ");
+    gamepadJsonItem(out, "armor", armor);
+
+    Inventory* inventory = &(gDude->data.inventory);
+    out->append(", \"list\": ");
+    gamepadJsonPidMap(out, inventory);
+
+    // Contents of the bags carried at the top level or held in a hand, keyed by the bag's pid.
+    out->append(", \"bags\": {");
+    bool first = true;
+    std::vector<Object*> bags;
+    for (int index = 0; index < inventory->length; index++) {
+        bags.push_back(inventory->items[index].item);
+    }
+    for (Object* held : { item1, item2 }) {
+        if (held != nullptr && std::find(bags.begin(), bags.end(), held) == bags.end()) {
+            bags.push_back(held);
+        }
+    }
+    for (Object* bag : bags) {
+        if (itemGetType(bag) != ITEM_TYPE_CONTAINER) {
+            continue;
+        }
+        snprintf(buf, sizeof(buf), "%s\"%d\": ", first ? "" : ", ", bag->pid);
+        out->append(buf);
+        gamepadJsonPidMap(out, &(bag->data.inventory));
+        first = false;
+    }
+    out->append("}");
+
+    // Items lying on the player's tile (Drop): object count per pid.
+    std::vector<std::pair<int, int>> ground;
+    for (Object* obj = objectFindFirstAtLocation(gDude->elevation, gDude->tile); obj != nullptr; obj = objectFindNextAtLocation()) {
+        if (obj == gDude || ProtoId(obj).objectType() != OBJ_TYPE_ITEM) {
+            continue;
+        }
+        auto it = std::find_if(ground.begin(), ground.end(), [obj](const std::pair<int, int>& e) { return e.first == obj->pid; });
+        if (it != ground.end()) {
+            it->second++;
+        } else {
+            ground.emplace_back(obj->pid, 1);
+        }
+    }
+    out->append(", \"ground\": {");
+    first = true;
+    for (const auto& entry : ground) {
+        snprintf(buf, sizeof(buf), "%s\"%d\": %d", first ? "" : ", ", entry.first, entry.second);
+        out->append(buf);
+        first = false;
+    }
+    out->append("}},\n");
 }
 
 static void _draw_amount(int value, int inventoryWindowType)

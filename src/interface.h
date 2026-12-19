@@ -63,6 +63,8 @@ int interfaceBarSwapHands(bool animated);
 int interfaceGetItemActions(InterfaceItemAction* leftItemAction, InterfaceItemAction* rightItemAction);
 int interfaceCycleItemAction();
 void _intface_use_item();
+// Gamepad host action "reload" (V01); see interface.cc.
+int interfaceGamepadReload();
 Hand interfaceGetCurrentHand();
 int interfaceGetActiveItem(Object** itemPtr);
 int _intface_update_ammo_lights();

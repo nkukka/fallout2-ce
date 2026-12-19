@@ -1,6 +1,8 @@
 #ifndef INVENTORY_H
 #define INVENTORY_H
 
+#include <string>
+
 #include "art.h"
 #include "enums.h"
 #include "obj_types.h"
@@ -71,6 +73,11 @@ int inventoryGetWindow();
 int inventoryGamepadCounterValue();
 int inventoryGamepadItemPid(int keyCode);
 int inventoryGamepadBagDepth();
+// V01: inventory cursor (inv.cursor) and the click menu's highlighted icon (actmenu.*).
+int inventoryGamepadCursor();
+int inventoryGamepadActionMenu(int* x, int* y, int* width, int* height);
+// Host JSON block "inv" (player items, hands, armour, bags, the ground under the player).
+void inventoryGamepadHostJson(std::string* out);
 void inventoryDisplayStats();
 void inventoryRedraw(int redrawSide);
 Object* inventoryGetTargetObject();
