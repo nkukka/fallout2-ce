@@ -406,7 +406,7 @@ struct WorldmapGamepadPlace {
     char name[40];
 };
 bool wmGamepadView(WorldmapGamepadView* out);
-// Known places in area order; returns the total count (at most cap written).
+// Known places in area order; returns the total count (at most cap written; out may be null when cap is 0).
 int wmGamepadPlaces(WorldmapGamepadPlace* out, int cap);
 // A map click at (x, y): travel there, or, on the party itself, enter the location it is on.
 bool wmGamepadTravel(int x, int y);

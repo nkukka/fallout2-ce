@@ -15,6 +15,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <vector>
+
 #include "../worldmap.h"
 
 namespace fallout {
@@ -60,10 +62,16 @@ int gamepadEnumMapPoints(void*, fgp_map_point* out, int cap)
     if (!wmGamepadView(&view)) {
         return 0;
     }
-    WorldmapGamepadPlace places[64];
-    const int total = wmGamepadPlaces(places, 64);
-    const int n = total < 64 ? total : 64;
-    for (int i = 0; i < n && i < cap; i++) {
+    // The game's area count comes from city.txt (wmMaxAreaNum, no fixed bound: fo2 has 49 areas,
+    // fo1in2 65), so fill up to the library's cap and return the total; the library grows its
+    // buffer and asks again when the total is larger (enum_* convention in fallout_gamepad.h).
+    static std::vector<WorldmapGamepadPlace> places;
+    if (cap < 0) {
+        cap = 0;
+    }
+    places.resize(static_cast<size_t>(cap));
+    const int total = wmGamepadPlaces(places.data(), cap);
+    for (int i = 0; i < total && i < cap; i++) {
         fgp_map_point* p = &out[i];
         memset(p, 0, sizeof(*p));
         p->id = places[i].area;
@@ -72,7 +80,7 @@ int gamepadEnumMapPoints(void*, fgp_map_point* out, int cap)
         snprintf(p->name, sizeof(p->name), "%s", places[i].name);
         p->flags = (places[i].visited ? FGP_MP_VISITED : 0u) | (places[i].current ? FGP_MP_CURRENT : 0u);
     }
-    return n;
+    return total;
 }
 
 bool gamepadWorldmapUp()
@@ -131,9 +139,9 @@ void gamepadWorldmapHostJson(std::string* s)
     char buf[512];
     snprintf(buf, sizeof(buf),
         "  \"worldmap\": {\"active\": %s, \"town_map\": %s, \"traveling\": %s, \"party_x\": %d, \"party_y\": %d, "
-        "\"area\": %d, \"travels\": %d, \"enters\": %d, \"stops\": %d, \"last_travel_x\": %d, \"last_travel_y\": %d},\n",
+        "\"area\": %d, \"known_places\": %d, \"travels\": %d, \"enters\": %d, \"stops\": %d, \"last_travel_x\": %d, \"last_travel_y\": %d},\n",
         view.active ? "true" : "false", view.townMap ? "true" : "false", view.traveling ? "true" : "false",
-        view.partyX, view.partyY, view.currentArea, gStats.travels, gStats.enters, gStats.stops,
+        view.partyX, view.partyY, view.currentArea, wmGamepadPlaces(nullptr, 0), gStats.travels, gStats.enters, gStats.stops,
         gStats.lastTravelX, gStats.lastTravelY);
     s->append(buf);
 }
