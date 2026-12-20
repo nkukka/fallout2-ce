@@ -954,10 +954,38 @@ namespace {
         }
     }
 
+    // Wheel slot art by name (the library's data icons, query icon.<name>): the action menu's
+    // icons for the object verbs, the interface bar's buttons and the Pip-Boy alarm clock for the
+    // shortcuts. ActionMove (msef003.frm, the engine's move cursor) stands for Approach.
+    const struct {
+        const char* name;
+        InterfaceFrameId frame;
+    } kNamedIcons[] = {
+        { "use", InterfaceFrameId::UseGet },
+        { "talk", InterfaceFrameId::Talk },
+        { "use_item_on", InterfaceFrameId::Inventory },
+        { "use_skill_on", InterfaceFrameId::Skill },
+        { "look", InterfaceFrameId::Look },
+        { "push", InterfaceFrameId::Push },
+        { "rotate", InterfaceFrameId::Rotate },
+        { "approach", InterfaceFrameId::ActionMove },
+        { "inventory", InterfaceFrameId::InventoryButtonUp },
+        { "skilldex", InterfaceFrameId::Skill },
+        { "pipboy", InterfaceFrameId::PipBoyButtonUp },
+        { "automap", InterfaceFrameId::AutomapButtonUp },
+        { "rest", InterfaceFrameId::PipBoySleepAlarmOut },
+        { "character", InterfaceFrameId::CharacterButtonUp },
+    };
+
     bool knownIcon(int icon)
     {
         for (int item = 0; item < GAME_MOUSE_ACTION_MENU_ITEM_COUNT; item++) {
             if (menuIcon(item) == icon) {
+                return true;
+            }
+        }
+        for (const auto& named : kNamedIcons) {
+            if (static_cast<int>(named.frame) == icon) {
                 return true;
             }
         }
@@ -1106,6 +1134,16 @@ int gamepadQueryObjectActions(void*, fgp_handle h, fgp_radial_item* out, int cap
         out[i] = items[i];
     }
     return static_cast<int>(items.size());
+}
+
+int gamepadIconByName(const char* name)
+{
+    for (const auto& named : kNamedIcons) {
+        if (strcmp(named.name, name) == 0) {
+            return static_cast<int>(named.frame);
+        }
+    }
+    return -1;
 }
 
 int gamepadFetchIcon(void*, int32_t icon, void** px, int32_t* w, int32_t* h)

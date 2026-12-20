@@ -135,7 +135,11 @@ second engine "Use" on a talker (party trade with `party_trade_from_menu`, or lo
 runs the engine's own handling of that entry on the target (Use item on opens
 `inventoryOpenUseItemOn`, Use skill on opens `skilldexOpen` and then `actionUseSkill`). `icon` is
 the entry's menu art (`InterfaceFrameId`, normal frame); `fetch_icon` returns it as RGBA in the
-screen's current palette (index 0 transparent). `query_handle("player")` is the dude's handle (the
+screen's current palette (index 0 transparent). `query_int("icon.<name>")` answers the
+library's data icons (`data/wheels/*.json` `game:<name>`) with an `InterfaceFrameId` that
+`fetch_icon` also serves (`kNamedIcons` in `gamepad_world.cc`: menu icons for the verbs, `msef003`
+for approach, the INV/CHA/PIP/MAP buttons, the Skill icon for skilldex, `alarmout` for rest).
+Host JSON `perk_owed` is `characterEditorGetPerkOwed()`. `query_handle("player")` is the dude's handle (the
 wheel with no focus). Host JSON `last_act.arg` is the picked verb.
 
 Host actions added for the shortcuts wheel: `rest` (Z, the Pip-Boy alarm clock) and

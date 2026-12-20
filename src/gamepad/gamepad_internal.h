@@ -78,6 +78,8 @@ fgp_handle gamepadTileOccupant(int tile);
 // art as RGBA, and query_handle("player").
 int gamepadQueryObjectActions(void* u, fgp_handle h, fgp_radial_item* out, int cap);
 int gamepadFetchIcon(void* u, int32_t icon, void** px, int32_t* w, int32_t* h);
+// Wheel slot art by name (query icon.<name>): the fetch_icon id, -1 when unknown.
+int gamepadIconByName(const char* name);
 int gamepadQueryHandle(void* u, const char* name, fgp_handle* out);
 // FGP_CMD_INTERACT / FGP_CMD_LOOK / FGP_CMD_RADIAL_PICK on cmd->target (A01, Q01): the native
 // click and action-menu paths.

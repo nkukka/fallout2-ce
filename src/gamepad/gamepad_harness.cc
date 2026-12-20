@@ -29,6 +29,7 @@
 #endif
 
 #include "../animation.h"
+#include "../character_editor.h"
 #include "../critter.h"
 #include "../debug.h"
 #include "../display_monitor.h"
@@ -303,6 +304,8 @@ int gamepadDumpHostJson(void*, char** json)
     } else {
         s.append("  \"player\": null,\n");
     }
+    // S-chareditor: level-up perks still owed (a perk taken in the picker lowers it).
+    appendf(&s, "  \"perk_owed\": %d,\n", characterEditorGetPerkOwed());
 
     // Walk primitives (W01): move progress, settings that change the move path, counters.
     const GamepadWalkStats& walk = gamepadWalkStats();

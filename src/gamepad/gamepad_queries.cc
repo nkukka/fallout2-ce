@@ -573,6 +573,15 @@ int gamepadQueryInt(void*, const char* name, int32_t arg, int32_t* out)
         *out = inventoryGamepadCursor();
         return 1;
     }
+    if (strncmp(name, "icon.", 5) == 0) {
+        // Q01: wheel slot art by name (data/wheels icon "game:<name>"), the fetch_icon id.
+        const int icon = gamepadIconByName(name + 5);
+        if (icon < 0) {
+            return 0;
+        }
+        *out = icon;
+        return 1;
+    }
     if (strncmp(name, "actmenu.", 8) == 0) {
         // V01: the inventory click menu (count of icons, highlighted icon rect); 0 / -1 when none.
         int x = -1;
