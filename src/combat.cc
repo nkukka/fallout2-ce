@@ -177,6 +177,10 @@ static CombatAiInfo* _aiInfoList = nullptr;
 // 0x51094C gcsd
 static CombatStartData* _gcsd = nullptr;
 
+// Gamepad (X01): an aimed attack asked for outside combat; the player's opening attack (the
+// first turn of the combat it starts) is then aimed.
+static bool gGamepadOpeningAim = false;
+
 // 0x510950 combat_call_display
 static bool _combat_call_display = false;
 
@@ -3403,7 +3407,8 @@ static int _combat_turn(Object* obj, bool reloadedDuringCombat)
                 _gmouse_3d_refresh();
 
                 if (_gcsd != nullptr) {
-                    _combat_attack_this(_gcsd->defender);
+                    combatAttackThis(_gcsd->defender, gGamepadOpeningAim);
+                    gGamepadOpeningAim = false;
                 }
 
                 if (!reloadedDuringCombat) {
@@ -5998,8 +6003,9 @@ void _combat_attack_this(Object* target)
 
 // Gamepad (X01): the attack of a crosshair click on `target`, as _combat_attack_this. With
 // `forceAim` the attack is an aimed shot (the body-part screen) whatever the current fire mode,
-// when that mode can aim; when it cannot, a message says so and nothing is spent. Returns false
-// when nothing was attempted.
+// when that mode can aim; when it cannot, a message says so and nothing is spent. Outside combat
+// it starts combat with the player's attack, as the click does (aimed: in the first turn).
+// Returns false when nothing was attempted.
 bool combatGamepadAttack(Object* target, bool forceAim)
 {
     if (target == nullptr || (gCombatState & COMBAT_STATE_PLAYER_TURN) == 0) {
@@ -6143,7 +6149,9 @@ static void combatAttackThis(Object* target, bool forceAim)
         combat.minDamage = 0;
         combat.maxDamage = INT_MAX;
         combat.overrideAttackResults = 0;
+        gGamepadOpeningAim = forceAim;
         _combat(&combat);
+        gGamepadOpeningAim = false;
         return;
     }
 

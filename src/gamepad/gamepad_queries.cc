@@ -518,9 +518,21 @@ int gamepadQueryInt(void*, const char* name, int32_t arg, int32_t* out)
         *out = combatGamepadCanEnd() ? 1 : 0;
         return 1;
     }
-    // X01: throwing or firing at an empty hex is not offered by the engine (no "Ground" target).
+    // X01: never. The engine attacks only an object: _combat_attack() and
+    // _combat_check_bad_shot() take a defender object, and the crosshair click
+    // (_gmouse_handle_event) picks a critter or a door under the cursor and does nothing on an
+    // empty hex; thrown weapons are thrown at a critter too (a miss scatters onto a tile). So no
+    // "Ground" target.
     if (strcmp(name, "combat.tile_attack_legal") == 0) {
         *out = 0;
+        return 1;
+    }
+    // X01: the active hand attacks now (a weapon or unarmed in an attack mode, not reloading and
+    // not a tool or drug): RT in exploration attacks the focus instead of pressing the item button.
+    if (strcmp(name, "player.attack_ready") == 0) {
+        HitMode hitMode;
+        bool aiming;
+        *out = interfaceGetCurrentHitMode(&hitMode, &aiming) == 0 ? 1 : 0;
         return 1;
     }
     if (strcmp(name, "player.level_up") == 0) {

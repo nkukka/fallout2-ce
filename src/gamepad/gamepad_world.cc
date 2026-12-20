@@ -1167,14 +1167,16 @@ int gamepadQueryHandle(void*, const char* name, fgp_handle* out)
 bool gamepadUseOn(Object* obj, int type);
 
 // X01: FGP_CMD_ATTACK (arg 1 = aimed: the body-part screen; arg2 1 = ask "Attack <name>?"
-// first, No focused) and FGP_CMD_ATTACK_TILE (no tile attacks: combat.tile_attack_legal is 0).
+// first, No focused), in combat on the player's turn or in exploration, where it starts combat
+// with the attack as the crosshair click does (combatAttackThis). FGP_CMD_ATTACK_TILE is refused:
+// the engine attacks only objects (see combat.tile_attack_legal).
 static int gamepadAttackPerform(const fgp_command* cmd)
 {
     if (cmd->type != FGP_CMD_ATTACK) {
         return 0;
     }
     Object* obj = resolve(cmd->target);
-    if (obj == nullptr || !isInCombat()) {
+    if (obj == nullptr) {
         return 0;
     }
     gLastAttackCmd.count++;
@@ -1196,6 +1198,9 @@ static int gamepadAttackPerform(const fgp_command* cmd)
             return 1;
         }
     }
+    // Outside combat the call returns only when the combat it starts is over, so the host JSON
+    // shows the attempt meanwhile.
+    gLastAttackCmd.result = 1;
     const bool ok = combatGamepadAttack(obj, cmd->arg == 1);
     gLastAttackCmd.result = ok ? 1 : 0;
     return ok ? 1 : 0;
