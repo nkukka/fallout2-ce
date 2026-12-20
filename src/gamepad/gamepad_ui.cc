@@ -36,7 +36,13 @@ const char* windowTag(const Window* window)
         return "ifacebar";
     }
     // S-dialog: the dialogue control window (Review and Barter buttons; also the barter window).
+    // The same window id holds a party member's Combat Control panel and its Custom panel
+    // (Fallout 2 party), tagged apart so the dialogue graph does not match them.
     if (window->id == gameDialogGetWindow()) {
+        const char* panel = gameDialogGamepadPanel();
+        if (strcmp(panel, "partycontrol") == 0 || strcmp(panel, "partycustom") == 0) {
+            return panel;
+        }
         return "dialog";
     }
     // S-dialog: windows made by scripts (Fallout 1in2's "Tell Me About" button is one).

@@ -23,6 +23,11 @@ cmake --build build -j$(nproc)
   the library's `enum_windows`/`enum_elements` callbacks on it (absolute logical rects, `FGP_EL_*`
   flags, hovered button, tags `mainmenu` and `ifacebar`).
 - `GamepadScreenScope` tags: `mainmenu`, `charselect`, `elevator`, `dialogbox`, `credits`, `movie`, `endgame`, `calledshot`, `death`, `editor` (creation mode), `editorplay`, `editorage`, `editorsex`, `editoropts`, `perk`.
+- Window tags of the dialogue (S-dialog): the control window `gameDialogWindow` is `dialog`, except
+  while it holds a party member's Combat Control panel (`partycontrol`) or Custom panel
+  (`partycustom`): `gameDialogGamepadPanel()` reads `dialogMode`. Script-made windows are `script`.
+  Host JSON block `dialog`: `open`, `panel`, `party_member`, and the speech's paging
+  `reply_too_big`, `reply_page`, `reply_pages` (mirrored from `_gdProcess`'s locals).
 - Debug aid: `FGP_DEBUG_DUMP_UI=/path/ui.json` writes the enumeration as JSON once the screen tag has
   been stable for 1 s (first dump at the path, later ones as `ui.1.json`, `ui.2.json`, ...).
 

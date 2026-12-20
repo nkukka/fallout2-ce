@@ -34,6 +34,7 @@
 #include "../debug.h"
 #include "../display_monitor.h"
 #include "../game.h"
+#include "../game_dialog.h"
 #include "../game_mouse.h"
 #include "../scripts.h"
 #include "../inventory.h"
@@ -297,6 +298,7 @@ int gamepadDumpHostJson(void*, char** json)
     }
     gamepadWorldmapHostJson(&s);
     inventoryGamepadHostJson(&s);
+    gameDialogGamepadHostJson(&s);
     appendf(&s, "  \"map\": %d,\n  \"elevation\": %d,\n", static_cast<int>(mapGetCurrentMap()), static_cast<int>(gElevation));
     if (gDude != nullptr) {
         appendf(&s, "  \"player\": {\"tile\": %d, \"hp\": %d, \"ap\": %d},\n", gDude->tile,

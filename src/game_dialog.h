@@ -1,6 +1,8 @@
 #ifndef GAME_DIALOG_H
 #define GAME_DIALOG_H
 
+#include <string>
+
 #include "art.h"
 #include "interpreter.h"
 #include "obj_types.h"
@@ -44,6 +46,10 @@ void gameDialogEndBarter();
 bool gameDialogIsBarterWindowExpanded();
 int gameDialogGetWindow();
 int gameDialogGetBackgroundWindow();
+// Gamepad (S-dialog): which panel gameDialogWindow holds ("talk", "barter", "partycontrol",
+// "partycustom") and the speech's page state for the host JSON.
+const char* gameDialogGamepadPanel();
+void gameDialogGamepadHostJson(std::string* out);
 void gameDialogSetPartyMemberCcMsgIds(const ProtoId& protoId, int startMsgId, int endMsgId);
 void gameDialogResetPartyMemberCcMsgIds();
 

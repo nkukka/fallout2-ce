@@ -299,6 +299,10 @@ static int _gdReenterLevel = 0;
 // 0x51872C gdReplyTooBig
 static bool _gdReplyTooBig = false;
 
+// Gamepad (S-dialog): the speech's page index and count, mirrored from _gdProcess for the host JSON.
+static int gGameDialogGamepadReplyPage = 0;
+static int gGameDialogGamepadReplyPages = 0;
+
 // CE: When a dialog option's script proc triggers the barter screen *before*
 // setting its Reply() text (e.g. Tubby, Buck Dunton), the reply's speech and
 // lip-sync would otherwise start immediately and play out over the barter
@@ -2078,6 +2082,9 @@ int gameDialogProcessUI()
     int pageOffsets[10];
     pageOffsets[0] = 0;
     for (;;) {
+        gGameDialogGamepadReplyPage = pageIndex;
+        gGameDialogGamepadReplyPages = pageCount;
+
         int keyCode = inputGetInput();
 
         convertMouseWheelToArrowKey(&keyCode);
@@ -3656,6 +3663,31 @@ bool gameDialogIsBarterWindowExpanded()
 int gameDialogGetWindow()
 {
     return windowGetWindow(gameDialogWindow) != nullptr ? gameDialogWindow : -1;
+}
+
+const char* gameDialogGamepadPanel()
+{
+    switch (dialogMode) {
+    case GAME_DIALOG_MODE_PARTY_CONTROL:
+        return "partycontrol";
+    case GAME_DIALOG_MODE_PARTY_CUSTOMIZATION:
+        return "partycustom";
+    case GAME_DIALOG_MODE_BARTER:
+        return "barter";
+    default:
+        return "talk";
+    }
+}
+
+void gameDialogGamepadHostJson(std::string* out)
+{
+    char buf[200];
+    snprintf(buf, sizeof(buf),
+        "  \"dialog\": {\"open\": %s, \"panel\": \"%s\", \"party_member\": %s, \"reply_too_big\": %s, \"reply_page\": %d, \"reply_pages\": %d},\n",
+        gameDialogGetWindow() != -1 ? "true" : "false", gameDialogGamepadPanel(),
+        gGameDialogSpeakerIsPartyMember ? "true" : "false", _gdReplyTooBig ? "true" : "false",
+        gGameDialogGamepadReplyPage, gGameDialogGamepadReplyPages);
+    out->append(buf);
 }
 
 int gameDialogGetBackgroundWindow()
