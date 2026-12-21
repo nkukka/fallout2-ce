@@ -110,7 +110,8 @@ jobs:
           [Fallout 1in2](https://github.com/rotators/Fo1in2) applied.
 
           Plug in any SDL-supported controller (Xbox, PlayStation, Steam Deck). Mouse and keyboard keep
-          working alongside it.
+          working alongside it. Needs SDL2 (`libsdl2-2.0-0` on Debian/Ubuntu); most desktops and the
+          Steam Deck already have it.
           EOF
           gh release create "$GITHUB_REF_NAME" dist/*.tar.gz \
             --repo "$GITHUB_REPOSITORY" \
