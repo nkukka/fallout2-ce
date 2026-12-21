@@ -1,14 +1,16 @@
 name: Gamepad release
 
 # Pushing a tag named fallout-gamepad-v* builds the Linux packages and publishes a GitHub
-# release with them. workflow_dispatch builds the same packages as run artifacts only.
+# release with them. Pushing the branch gamepad-release-dry-run builds the same packages as run
+# artifacts only (workflow_dispatch needs the file on the default branch, which this fork leaves as upstream's).
 # The release is created with GITHUB_TOKEN, so upstream's release.yml does not fire.
 
 on:
   push:
     tags:
       - fallout-gamepad-v*
-  workflow_dispatch:
+    branches:
+      - gamepad-release-dry-run
 
 permissions:
   contents: read
