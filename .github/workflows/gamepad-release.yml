@@ -72,6 +72,9 @@ jobs:
           objcopy --strip-all "out/dist/$name/fallout2-ce"
           cp out/dist/ce.dat "out/dist/$name/ce.dat"
           cp files/fallout2.cfg "out/dist/$name/EXAMPLE_fallout2.cfg"
+          cp LICENSE.md "out/dist/$name/LICENSE.md"
+          cp GAMEPAD-LICENSE.md "out/dist/$name/GAMEPAD-LICENSE.md"
+          cp out/build/linux-${{ matrix.arch }}-release/_deps/fallout_gamepad-src/LICENSE "out/dist/$name/LICENSE-fallout-gamepad"
           tar -czvf "out/dist/$name.tar.gz" -C out/dist "$name"
 
       - name: Upload
@@ -112,6 +115,9 @@ jobs:
           Plug in any SDL-supported controller (Xbox, PlayStation, Steam Deck). Mouse and keyboard keep
           working alongside it. Needs SDL2 (`libsdl2-2.0-0` on Debian/Ubuntu); most desktops and the
           Steam Deck already have it.
+
+          License: anyone who regularly complains on Reddit about the use of AI may not use this
+          software. See GAMEPAD-LICENSE.md.
           EOF
           gh release create "$GITHUB_REF_NAME" dist/*.tar.gz \
             --repo "$GITHUB_REPOSITORY" \
