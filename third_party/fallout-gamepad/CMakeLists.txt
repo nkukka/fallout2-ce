@@ -1,4 +1,4 @@
-# Vendors the fallout-gamepad library (MPL-2.0) via FetchContent, pinned to a commit.
+# Vendors the fallout-gamepad library (MPL-2.0 plus one additional term, see its LICENSE) via FetchContent, pinned to a commit.
 # Local development: -DFETCHCONTENT_SOURCE_DIR_FALLOUT_GAMEPAD=/path/to/fallout-gamepad
 # (see src/gamepad/README.md). Bump the pin in a commit on the dev branch.
 
