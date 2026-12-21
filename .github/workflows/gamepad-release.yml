@@ -1,0 +1,118 @@
+name: Gamepad release
+
+# Pushing a tag named fallout-gamepad-v* builds the Linux packages and publishes a GitHub
+# release with them. workflow_dispatch builds the same packages as run artifacts only.
+# The release is created with GITHUB_TOKEN, so upstream's release.yml does not fire.
+
+on:
+  push:
+    tags:
+      - fallout-gamepad-v*
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  ce-dat:
+    name: Build ce.dat
+    uses: ./.github/workflows/reusable-build-ce-dat.yml
+    with:
+      preset: linux-x64-release
+
+  linux:
+    name: Linux (${{ matrix.arch }})
+
+    runs-on: ${{ matrix.runner }}
+    needs: [ce-dat]
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-22.04
+          - arch: arm64
+            runner: ubuntu-22.04-arm
+
+    steps:
+      - name: Clone
+        uses: actions/checkout@v4
+
+      - name: Dependencies
+        run: |
+          sudo apt update
+          sudo apt install libsdl2-dev zlib1g-dev
+
+      - name: Configure
+        run: |
+          cmake --preset linux-${{ matrix.arch }}-release
+
+      - name: Build
+        run: |
+          cmake --build --preset linux-${{ matrix.arch }}-release -j "$(nproc)"
+
+      - name: Download ce.dat
+        uses: actions/download-artifact@v4
+        with:
+          name: ce-dat
+          path: out/dist
+
+      - name: Package
+        run: |
+          name=fallout-gamepad-linux-${{ matrix.arch }}
+          mkdir -p "out/dist/$name"
+          cp out/build/linux-${{ matrix.arch }}-release/fallout2-ce "out/dist/$name/fallout2-ce"
+          objcopy --strip-all "out/dist/$name/fallout2-ce"
+          cp out/dist/ce.dat "out/dist/$name/ce.dat"
+          cp files/fallout2.cfg "out/dist/$name/EXAMPLE_fallout2.cfg"
+          tar -czvf "out/dist/$name.tar.gz" -C out/dist "$name"
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: fallout-gamepad-linux-${{ matrix.arch }}
+          path: out/dist/fallout-gamepad-linux-${{ matrix.arch }}.tar.gz
+          retention-days: 7
+
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/fallout-gamepad-v')
+
+    runs-on: ubuntu-latest
+    needs: [linux]
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download packages
+        uses: actions/download-artifact@v4
+        with:
+          pattern: fallout-gamepad-linux-*
+          merge-multiple: true
+          path: dist
+
+      - name: Publish
+        run: |
+          cat > notes.md <<'EOF'
+          Fallout 2 Community Edition with native controller support
+          ([fallout-gamepad](https://github.com/nkukka/fallout-gamepad)). Linux builds for x64 and arm64.
+
+          No game data is included. Extract the archive and copy `fallout2-ce` and `ce.dat` into your
+          Fallout 2 install (the folder with `master.dat` and `critter.dat`), then run `./fallout2-ce`
+          from there. For Fallout 1, use a Fallout 2 install with
+          [Fallout 1in2](https://github.com/rotators/Fo1in2) applied.
+
+          Plug in any SDL-supported controller (Xbox, PlayStation, Steam Deck). Mouse and keyboard keep
+          working alongside it.
+          EOF
+          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$GITHUB_REF_NAME" \
+            --notes-file notes.md
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
